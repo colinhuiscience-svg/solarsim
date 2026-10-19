@@ -9,6 +9,7 @@ import { renderLineChart, renderComparisonBars, renderDonut } from './charts.js'
 const $ = (selector) => document.querySelector(selector);
 const state = getInitialSettings();
 const simulation = { running: false, elapsedHours: 0, lastFrame: 0, raf: null };
+const scene = { panX: 0, panY: 0, scale: 1, dragging: false, lastX: 0, lastY: 0 };
 let currentResult;
 let comparisonResults;
 let toastTimer;
@@ -126,10 +127,15 @@ function bindStaticEvents() {
   $('#deployment').addEventListener('change', (event) => { state.deployment = event.target.value; saveSettings(state); render(); });
   $('#resetBtn').addEventListener('click', () => { Object.assign(state, DEFAULT_SETTINGS, { selectedTechs: [...DEFAULT_SETTINGS.selectedTechs] }); simulation.elapsedHours = 0; simulation.running = false; saveSettings(state); render(); showToast('Defaults restored.'); });
   $('#simulateBtn').addEventListener('click', toggleSimulation);
+  $('#stageSimulateBtn').addEventListener('click', toggleSimulation);
+  $('#openControlsBtn').addEventListener('click', () => toggleDrawer('controls'));
+  $('#openDashboardBtn').addEventListener('click', () => toggleDrawer('dashboard'));
+  $('#closeControlsBtn').addEventListener('click', () => toggleDrawer('controls', false));
+  $('#closeDashboardBtn').addEventListener('click', () => toggleDrawer('dashboard', false));
   $('#exportBtn').addEventListener('click', exportCsv);
   $('#helpBtn').addEventListener('click', () => $('#assumptions').scrollIntoView({ behavior: 'smooth', block: 'start' }));
   document.querySelectorAll('[data-preset]').forEach((button) => button.addEventListener('click', () => applyPreset(button.dataset.preset)));
-  document.addEventListener('keydown', (event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') toggleSimulation(); });
+  document.addEventListener('keydown', (event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') toggleSimulation(); if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); toggleDrawer('controls'); } });
 }
 
 function updateRangeOutputs() {
@@ -139,6 +145,70 @@ function updateRangeOutputs() {
   $('#altitudeValue').textContent = `${formatNumber(state.altitude)} m`;
   $('#tiltValue').textContent = `${state.tilt}°`;
   $('#systemLossValue').textContent = `${state.systemLoss}%`;
+}
+
+function toggleDrawer(target, force) {
+  const drawer = target === 'controls' ? $('.control-rail') : $('.main-canvas');
+  const other = target === 'controls' ? $('.main-canvas') : $('.control-rail');
+  const next = typeof force === 'boolean' ? force : !drawer.classList.contains('is-open');
+  drawer.classList.toggle('is-open', next);
+  if (next) other.classList.remove('is-open');
+  document.body.classList.toggle('drawer-open', next);
+}
+
+function plantMarkup(index, x, y, scale) {
+  const leaf = index % 2 ? '#71d39d' : '#63c998';
+  return `<g class="scene-plant" data-plant="${index}" transform="translate(${x} ${y}) scale(${scale} 1)"><path d="M0 0 C-2 -12 2 -26 0 -42" fill="none" stroke="#71a66f" stroke-width="3" stroke-linecap="round"/><path d="M0 -19 C-16 -27 -24 -20 -28 -12 C-16 -11 -7 -14 0 -19Z" fill="${leaf}"/><path d="M0 -29 C15 -37 24 -31 28 -22 C16 -22 8 -24 0 -29Z" fill="${leaf}"/><path d="M0 -39 C-12 -47 -17 -44 -21 -37 C-12 -36 -5 -37 0 -39Z" fill="${leaf}"/></g>`;
+}
+
+function renderScene() {
+  const plantGroup = $('#plantGroup');
+  if (!plantGroup) return;
+  const plants = [[176, 595, .9], [246, 626, .7], [318, 592, 1.05], [365, 654, .72], [918, 616, .82], [974, 585, 1.02], [1042, 638, .72], [1101, 592, .9], [286, 700, .58], [1005, 700, .62]];
+  plantGroup.innerHTML = plants.map(([x, y, scale], index) => plantMarkup(index, x, y, scale)).join('');
+  updateScene();
+}
+
+function updateScene() {
+  const world = $('#worldLayer');
+  if (!world || !currentResult) return;
+  world.setAttribute('transform', `translate(${scene.panX.toFixed(1)} ${scene.panY.toFixed(1)}) scale(${scene.scale.toFixed(2)})`);
+  const horizonHours = DURATIONS[state.duration].days * 24;
+  const progress = Math.min(1, simulation.elapsedHours / horizonHours);
+  const isPreview = simulation.elapsedHours === 0 && !simulation.running;
+  const hour = isPreview ? 10 : simulation.elapsedHours % 24;
+  const daylightT = Math.max(0, Math.min(1, (hour - 6) / 12));
+  const sunX = isPreview ? 600 : 150 + 900 * daylightT;
+  const sunY = isPreview ? 340 : 370 - 275 * Math.sin(Math.PI * daylightT);
+  $('#sunGroup').setAttribute('transform', `translate(${(sunX - 210).toFixed(1)} ${(sunY - 235).toFixed(1)})`);
+  const growth = 0.32 + progress * 0.68;
+  $('#plantGroup').querySelectorAll('.scene-plant').forEach((plant, index) => {
+    const micro = 0.9 + (index % 3) * 0.05;
+    plant.setAttribute('transform', plant.getAttribute('transform').replace(/scale\([^)]*\)/, `scale(${micro.toFixed(2)} ${growth.toFixed(2)})`));
+  });
+  const roundedHour = Math.floor(hour);
+  const minutes = Math.floor((hour - roundedHour) * 60);
+  $('#sceneClock').textContent = `${String(roundedHour).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+  $('#sceneStatus').textContent = simulation.running ? 'MODEL RUNNING' : progress >= 1 ? 'HORIZON COMPLETE' : 'MODEL READY';
+  $('#sceneConfig').textContent = `${currentResult.technology.short} · ${currentResult.deployment.short}`;
+  $('#sceneReadout').textContent = currentResult.technology.short;
+  $('#sceneLocation').textContent = `${currentResult.location.name} · ${currentResult.weather.name}`;
+  $('#sceneGrowth').textContent = `${Math.round(growth * 100)}% / ${currentResult.deploymentId === 'agri' ? 'shared crop zone' : 'field ecology'}`;
+  $('#sceneScale').textContent = `${Math.round(scene.scale * 100)}%`;
+  $('#zoomResetBtn').textContent = `${Math.round(scene.scale * 100)}%`;
+}
+
+function setupSceneInteractions() {
+  const viewport = $('#sceneViewport');
+  if (!viewport) return;
+  viewport.addEventListener('pointerdown', (event) => { if (event.target.closest('button')) return; scene.dragging = true; scene.lastX = event.clientX; scene.lastY = event.clientY; viewport.setPointerCapture(event.pointerId); viewport.classList.add('is-dragging'); });
+  viewport.addEventListener('pointermove', (event) => { if (!scene.dragging) return; scene.panX += (event.clientX - scene.lastX) / scene.scale; scene.panY += (event.clientY - scene.lastY) / scene.scale; scene.lastX = event.clientX; scene.lastY = event.clientY; updateScene(); });
+  const endDrag = (event) => { scene.dragging = false; viewport.classList.remove('is-dragging'); if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId); };
+  viewport.addEventListener('pointerup', endDrag); viewport.addEventListener('pointercancel', endDrag);
+  viewport.addEventListener('wheel', (event) => { event.preventDefault(); scene.scale = Math.max(.72, Math.min(1.9, scene.scale * (event.deltaY > 0 ? .9 : 1.1))); updateScene(); }, { passive: false });
+  $('#zoomInBtn').addEventListener('click', () => { scene.scale = Math.min(1.9, scene.scale * 1.15); updateScene(); });
+  $('#zoomOutBtn').addEventListener('click', () => { scene.scale = Math.max(.72, scene.scale / 1.15); updateScene(); });
+  $('#zoomResetBtn').addEventListener('click', () => { scene.scale = 1; scene.panX = 0; scene.panY = 0; updateScene(); });
 }
 
 function energyParts(kwh) {
@@ -218,6 +288,7 @@ function updateLiveTelemetry() {
   const status = simulation.running ? `RUNNING · T+${formatNumber(simulation.elapsedHours, 1)} H` : progress >= 1 ? 'HORIZON COMPLETE' : 'READY TO RUN';
   $('#telemetryStatus').textContent = status;
   $('#modelStatus').textContent = simulation.running ? 'SIMULATION ACTIVE' : progress >= 1 ? 'HORIZON COMPLETE' : 'MODEL READY';
+  updateScene();
 }
 
 function render() {
@@ -233,6 +304,7 @@ function render() {
   renderEconomics(currentResult);
   $('#formulaRegistry').innerHTML = FORMULAS.map(([name, formula]) => `<div class="formula-row"><strong>${name}</strong><span>${formula}</span></div>`).join('');
   updateRangeOutputs();
+  renderScene();
   updateLiveTelemetry();
 }
 
@@ -248,6 +320,8 @@ function tick(timestamp) {
     simulation.running = false;
     $('#simulateLabel').textContent = 'Run again';
     $('#simulateBtn').querySelector('.action-icon').textContent = '↻';
+    $('#stageSimulateLabel').textContent = 'Run again';
+    $('#stageSimulateIcon').textContent = '↻';
     showToast('Simulation horizon complete. Results are ready to export.');
   }
   updateLiveTelemetry();
@@ -259,6 +333,8 @@ function toggleSimulation() {
     simulation.running = false;
     $('#simulateLabel').textContent = 'Resume simulation';
     $('#simulateBtn').querySelector('.action-icon').textContent = '▶';
+    $('#stageSimulateLabel').textContent = 'Resume model';
+    $('#stageSimulateIcon').textContent = '▶';
     updateLiveTelemetry();
     return;
   }
@@ -267,6 +343,8 @@ function toggleSimulation() {
   simulation.lastFrame = 0;
   $('#simulateLabel').textContent = 'Pause simulation';
   $('#simulateBtn').querySelector('.action-icon').textContent = 'Ⅱ';
+  $('#stageSimulateLabel').textContent = 'Pause model';
+  $('#stageSimulateIcon').textContent = 'Ⅱ';
   simulation.raf = requestAnimationFrame(tick);
 }
 
@@ -300,4 +378,5 @@ function showToast(message) {
 }
 
 initializeControls();
+setupSceneInteractions();
 render();
