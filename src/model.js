@@ -53,6 +53,17 @@ export const DEPLOYMENTS = {
   }
 };
 
+export const CSP_ARRANGEMENTS = {
+  tower: { id: 'tower', name: 'Central receiver tower', short: 'Tower / heliostat field', factor: 1, capex: 0, note: 'Radial sun-tracking heliostats focus DNI onto a receiver at the top of a tower.' },
+  trough: { id: 'trough', name: 'Parabolic trough', short: 'Parabolic trough rows', factor: .96, capex: .06, note: 'Single-axis tracking curved mirrors focus onto receiver tubes along each trough.' },
+  fresnel: { id: 'fresnel', name: 'Linear Fresnel reflector', short: 'Linear Fresnel rows', factor: .88, capex: -.04, note: 'Flat mirror strips track toward elevated linear receivers with compact row spacing.' },
+  dish: { id: 'dish', name: 'Dish / engine', short: 'Parabolic dish engines', factor: .91, capex: .12, note: 'Two-axis dishes focus onto a receiver and engine at the focal point.' }
+};
+
+const CSP_TECH = {
+  id: 'csp', name: 'Concentrated Solar Thermal', short: 'CSP thermal', type: 'Mirrors + receiver + thermal power block', initialEfficiency: .38, initialLabel: '38% solar-to-electric teaching assumption', lifetime: 30, costPerW: .22, degradation: .004, tempCoeff: 0, color: '#f6b73c', note: 'CSP is modeled as a thermal system; PV module technology is not used.'
+};
+
 export const LOCATIONS = {
   hongkong: { id: 'hongkong', name: 'Hong Kong', lat: 22.3, lon: 114.2, solarHours: 3.9, resource: 0.86 },
   shanghai: { id: 'shanghai', name: 'Shanghai', lat: 31.2, lon: 121.5, solarHours: 3.6, resource: 0.8 },
@@ -92,7 +103,7 @@ export const PRESETS = {
 };
 
 export const DEFAULT_SETTINGS = {
-  technology: 'tandem', deployment: 'standard', location: 'hongkong', season: 'specific', date: '2026-06-21', latitude: 22.3, longitude: 114.2, weather: 'partly', temperature: 28, wind: 4, humidity: 65, soiling: 'medium', altitude: 30, tilt: 23, azimuth: 'south', azimuthAngle: 180, systemSize: 100, panelCount: 250, panelCoverage: 40, fieldArea: 2500, surface: 'flat', duration: 'twentyfive', speed: 'day', systemLoss: 14, tariff: 0.12, carbon: 0.6, household: 4000, coverage: 0.4, waterType: 'reservoir', storage: 4, selectedTechs: ['tandem', 'longi', 'solar', 'perovskite']
+  technology: 'tandem', deployment: 'standard', cspArrangement: 'tower', location: 'hongkong', season: 'specific', date: '2026-06-21', latitude: 22.3, longitude: 114.2, weather: 'partly', temperature: 28, wind: 4, humidity: 65, soiling: 'medium', altitude: 30, tilt: 23, azimuth: 'south', azimuthAngle: 180, systemSize: 100, panelCount: 250, panelCoverage: 40, fieldArea: 2500, surface: 'flat', duration: 'twentyfive', speed: 'day', systemLoss: 14, tariff: 0.12, carbon: 0.6, household: 4000, coverage: 0.4, waterType: 'reservoir', storage: 4, selectedTechs: ['tandem', 'longi', 'solar', 'perovskite']
 };
 
 export const FORMULAS = [
@@ -103,6 +114,7 @@ export const FORMULAS = [
   ['Panel temperature', 'Tpanel = Tambient + (irradiance / 1000) × 25 / (wind + 7) × mounting factor'],
   ['Temperature correction', 'ηtemp = ηinitial × [1 + temperature coefficient × (Tpanel − 25°C)]'],
   ['Instantaneous power', 'P = system size × ηtemp × (1 − soiling) × (1 − system losses) × deployment factor'],
+  ['CSP thermal mode', 'CSP replaces PV efficiency with a 38% teaching solar-to-electric assumption × arrangement factor × weather DNI; storage dispatches a simplified evening block'],
   ['Degradation', 'ηyear = ηinitial × (1 − annual degradation)^year'],
   ['Lifetime energy', 'sum of representative daily energy across the selected horizon, capped at useful lifetime'],
   ['LCOE', 'LCOE = (upfront cost + lifetime O&M) / lifetime energy'],
@@ -157,7 +169,8 @@ function deploymentDetails(settings, weather) {
   if (settings.deployment === 'csp') {
     const storage = Number(settings.storage || 0);
     const cloudPenalty = weather.dni;
-    return { ...deployment, storage, performanceFactor: deployment.baseFactor * (0.9 + cloudPenalty * 0.1), coolingFactor: 1.08, capexMultiplier: deployment.capexMultiplier + storage * 0.07, opexMultiplier: deployment.opexMultiplier + storage * 0.03, landUse: 0.7, contextNote: `DNI-dependent receiver model with ${storage ? `${storage}-hour thermal storage` : 'no thermal storage'}; tracking and direct sun are required.` };
+    const arrangement = CSP_ARRANGEMENTS[settings.cspArrangement] || CSP_ARRANGEMENTS.tower;
+    return { ...deployment, storage, arrangement: arrangement.id, arrangementFactor: arrangement.factor, performanceFactor: deployment.baseFactor * arrangement.factor * (0.9 + cloudPenalty * 0.1), coolingFactor: 1.08, capexMultiplier: deployment.capexMultiplier + arrangement.capex + storage * 0.07, opexMultiplier: deployment.opexMultiplier + storage * 0.03, landUse: 0.7, contextNote: `${arrangement.name}: ${arrangement.note} ${storage ? `${storage}-hour thermal storage` : 'No thermal storage'}; DNI, tracking, and a thermal receiver are required.` };
   }
   return { ...deployment, surface, performanceFactor: deployment.baseFactor * surfaceFactor, coolingFactor: 1, capexMultiplier: deployment.capexMultiplier + surfaceCapex, opexMultiplier: deployment.opexMultiplier + surfaceOpex, landUse: 1, contextNote: `${surface[0].toUpperCase() + surface.slice(1)} surface: ${deployment.note}` };
 }
@@ -205,8 +218,8 @@ function normalizedHorizon(durationDays, lifetime) {
 }
 
 export function calculateSimulation(settings, technologyId = settings.technology) {
-  const normalizedSettings = Number(settings.panelCount) > 0 ? { ...settings, systemSize: Number(settings.panelCount) * 0.4 } : settings;
-  const tech = TECHNOLOGIES[technologyId] || TECHNOLOGIES.tandem;
+  const normalizedSettings = settings.deployment !== 'csp' && Number(settings.panelCount) > 0 ? { ...settings, systemSize: Number(settings.panelCount) * 0.4 } : settings;
+  const tech = normalizedSettings.deployment === 'csp' ? CSP_TECH : (TECHNOLOGIES[technologyId] || TECHNOLOGIES.tandem);
   const location = resolveLocation(normalizedSettings);
   const weather = WEATHER[normalizedSettings.weather] || WEATHER.partly;
   const deployment = deploymentDetails(normalizedSettings, weather);
@@ -248,7 +261,7 @@ export function calculateSimulation(settings, technologyId = settings.technology
   const efficiencyCurve = yearlySeries.map((point) => ({ label: point.label, value: tech.initialEfficiency * temperatureFactor * Math.pow(1 - tech.degradation, Math.max(0, point.year)) * 100 }));
   const powerCurve = baseCurve.map((item) => ({ ...item, power: item.power }));
   return {
-    technologyId, technology: tech, deploymentId: settings.deployment, deployment, location, weather, duration, maxYears, panelCount: Number(normalizedSettings.panelCount) || null, panelCoverage: Number(normalizedSettings.panelCoverage) || 40, fieldArea: Number(normalizedSettings.fieldArea) || 2500, coverageArea: (Number(normalizedSettings.fieldArea) || 2500) * (Number(normalizedSettings.panelCoverage) || 40) / 100, surface: normalizedSettings.surface || 'flat',
+    technologyId, technology: tech, deploymentId: settings.deployment, deployment, location, weather, duration, maxYears, panelCount: normalizedSettings.deployment === 'csp' ? null : Number(normalizedSettings.panelCount) || null, panelCoverage: Number(normalizedSettings.panelCoverage) || 40, fieldArea: Number(normalizedSettings.fieldArea) || 2500, coverageArea: (Number(normalizedSettings.fieldArea) || 2500) * (Number(normalizedSettings.panelCoverage) || 40) / 100, surface: normalizedSettings.surface || 'flat',
     dailyEnergy, annualEnergy, lifetimeEnergy, averageAnnual, finalEfficiency, finalDegradation, upfrontCost, annualOpex, lifetimeOpex, totalCost,
     costPerW, lcoe, capacityFactor, payback, co2, households, powerCurve, energySeries, cumulativeCurve, degradationCurve, efficiencyCurve,
     peakPower: Math.max(...powerCurve.map((point) => point.power)), peakIrradiance: Math.max(...powerCurve.map((point) => point.irradiance)),
@@ -259,6 +272,7 @@ export function calculateSimulation(settings, technologyId = settings.technology
 }
 
 export function calculateComparison(settings, ids = settings.selectedTechs) {
+  if (settings.deployment === 'csp') return [calculateSimulation(settings, 'csp')];
   return ids.slice(0, 4).map((id) => calculateSimulation(settings, id));
 }
 

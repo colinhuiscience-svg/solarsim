@@ -183,17 +183,14 @@ body { overflow: hidden; }
 .scene-viewport.is-dragging { cursor: grabbing; }
 .scene-viewport::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(7,12,20,.08), transparent 32%, transparent 72%, rgba(4,9,12,.36)); }
 .scene-grain { position: absolute; inset: 0; z-index: 2; opacity: .1; pointer-events: none; background-image: radial-gradient(rgba(255,255,255,.38) .5px, transparent .5px); background-size: 4px 4px; mix-blend-mode: screen; }
-#sceneSvg { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; }
-#worldLayer { transition: transform .18s ease-out; transform-origin: center; }
-#sunGroup { transition: transform .22s linear; }
-.scene-plant { transition: transform .35s ease-out; transform-box: fill-box; transform-origin: bottom center; }
-.panel-cluster { filter: drop-shadow(0 11px 11px rgba(0,0,0,.22)); }
+#sceneCanvas { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; display: block; cursor: grab; }
+#sceneCanvas:active { cursor: grabbing; }
 .field-grid-field { margin-top: 11px; }
 #sceneEnergy { color: var(--amber); }
 #sceneMetaphor { color: var(--green); max-width: 210px; }
-#coverageGlow, #coveragePlate, #coverageGrid { transition: transform .35s ease, fill .3s ease; transform-box: fill-box; transform-origin: center; }
-#surfaceContour { transition: d .3s ease, stroke .3s ease; }
-.scene-labels text { fill: rgba(219,239,237,.45); font: 9px var(--mono); letter-spacing: .16em; }
+.csp-disabled { opacity: .42; filter: saturate(.4); }
+.option-card.disabled, .check-row.disabled { cursor: not-allowed; }
+.conditional-subnote { margin-top: 8px !important; color: var(--amber) !important; }
 .scene-overlay { position: absolute; z-index: 4; display: flex; align-items: center; gap: 10px; color: rgba(233,242,242,.72); font: 9px var(--mono); letter-spacing: .1em; text-transform: uppercase; pointer-events: none; }
 .scene-overlay-top { top: 24px; left: 50%; transform: translateX(-50%); padding: 7px 10px; background: rgba(6,12,18,.34); border: 1px solid rgba(145,180,191,.18); border-radius: 3px; backdrop-filter: blur(8px); }
 .scene-overlay-top .mono { color: var(--muted-dark); font-size: 8px; letter-spacing: .04em; }

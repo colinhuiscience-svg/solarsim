@@ -1,7 +1,9 @@
 
 
-## Array interaction revision
+## WebGL field and CSP mode revision
 
-The field model intentionally avoids decorative plants and individual raised panel illustrations. It now renders a single coverage-based array footprint with a translucent module grid, which responds to available field area, panel coverage percentage, and panel count. Panel count is the primary user-controlled quantity; the educational model treats each panel as 400 W and exposes calculated nameplate kW rather than asking the user to maintain two conflicting size inputs.
+The center stage is now a Three.js WebGL scene with OrbitControls, camera orbit/pan/zoom, animated sun position, shadows, PBR-like materials, and detailed 3D engineering geometry. The PV field uses imported generated GLB module assets when available, with an engineering-detail procedural fallback for reliable rendering. Tandem modules use the perovskite-on-silicon research direction from the related TKS task: finished module packaging plus a cutaway-oriented layer hierarchy rather than visibly exposed rainbow layers across the whole panel.
 
-A site-surface selector supports flat land, hilly land, and water surface. Surface choice changes the scene contour and applies explicit educational performance, capex, and O&M modifiers; floating PV keeps a water-body context while allowing the surface selector to remain exploratory. The bottom HUD replaces vegetation with generated kWh and a plain-language EV-travel metaphor. The counter integrates the representative hourly curve as the time-accelerated simulation runs.
+CSP is a separate thermal-system mode. Its PV technology cards, panel count, and panel coverage controls are disabled; nominal system size remains an independent thermal plant input. CSP exposes four mirror arrangements—central receiver tower / heliostat field, parabolic trough, linear Fresnel reflector, and dish / engine—and the model applies arrangement-specific performance and capex modifiers. The scene swaps PV modules for mirrors, receivers, towers, troughs, Fresnel rows, or dishes, while storage remains 0/4/8 hours and the existing DNI-sensitive physics model dispatches after sunset.
+
+The online visual research is stored under `references/visual/` and summarized in `references/visual-research.md`. Generated 3D assets live under `public/models/` and are loaded through `GLTFLoader`; missing optional assets are ignored without blocking the procedural fallback.

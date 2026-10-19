@@ -1,9 +1,9 @@
 
 
-## 7. Customize the realistic field array
-- The scene uses one coverage-based surface-mounted array rather than individual panels on sticks, and decorative plants are removed.
-- Users can set panel coverage from 5% to 100% and panel count from 1 to 100,000 units.
-- Users can set available field area from 100 m² to 10,000,000 m²; active covered area is derived from field area × panel coverage.
-- Calculated nameplate capacity uses 400 W per educational model panel and updates when panel count changes.
-- Users can choose flat land, hilly land, or water surface; hilly and water scenarios visibly change the field appearance and apply transparent performance/cost assumptions.
-- As simulation time advances, a generated-energy counter accumulates kWh and shows a plain-language EV-travel metaphor, including an “EVs around Earth” equivalent when large enough.
+## 8. Make the center stage a detailed WebGL model
+- The primary center stage is a draggable, zoomable, movable Three.js WebGL scene with OrbitControls, animated sun position, camera reset/zoom buttons, shadows, and an accessible canvas label.
+- PV configurations show detailed engineering geometry and imported GLB assets when present, including framed cell surfaces, busbars, structural hardware, and deployment-specific floating or elevated rack context; missing optional assets must fall back to a detailed rendered model without blanking the stage.
+- Tandem visuals follow the related TKS research direction and distinguish finished module packaging from the educational perovskite-on-silicon layer stack; they must not imply that the thin active layers are exposed across the normal panel face.
+- When the user selects CSP, PV technology cards, panel count, and panel coverage controls are disabled or replaced; nominal system size remains independently editable for the thermal plant.
+- CSP exposes exactly four mirror arrangements: central receiver tower / heliostat field, parabolic trough, linear Fresnel reflector, and dish / engine. Each arrangement changes the 3D scene and applies its own educational performance/cost modifier.
+- CSP scenes use mirror fields and thermal receivers—not solar panels—and retain DNI-sensitive weather behavior plus None / 4-hour / 8-hour thermal storage choices.
