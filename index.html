@@ -14,10 +14,10 @@
           <div class="stage-brand"><div class="stage-brand-mark" aria-hidden="true">☼</div><div><span class="eyebrow accent-text">LIVE MODEL SPACE</span><strong>SolarSim / Field View</strong></div></div>
           <div class="stage-actions"><button class="stage-control-button" id="openControlsBtn" type="button">Controls <span>⌘K</span></button><button class="stage-control-button" id="openDashboardBtn" type="button">Technical dashboard <span>↗</span></button><button class="stage-run-button" id="stageSimulateBtn" type="button"><span id="stageSimulateIcon">▶</span><span id="stageSimulateLabel">Run model</span></button></div>
         </div>
-        <div class="stage-caption"><div><span class="eyebrow">INTERACTIVE SYSTEM MODEL</span><h1>Watch the <em>site</em> evolve.</h1><p>Drag to move through the field. Scroll to zoom. Run the model to watch the sun arc, array telemetry, and vegetation respond over time.</p></div><div class="stage-readout"><span>ACTIVE SCENE</span><strong id="sceneReadout">—</strong><small id="sceneLocation">—</small></div></div>
+        <div class="stage-caption"><div><span class="eyebrow">INTERACTIVE SYSTEM MODEL</span><h1>Shape the <em>field.</em></h1><p>Drag to move through the field. Scroll to zoom. Tune coverage and panel count, then run the model to watch generated energy accumulate.</p></div><div class="stage-readout"><span>ACTIVE SCENE</span><strong id="sceneReadout">—</strong><small id="sceneLocation">—</small></div></div>
         <div class="scene-viewport" id="sceneViewport" aria-label="Draggable and zoomable solar field model">
           <div class="scene-grain"></div>
-          <svg id="sceneSvg" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Solar field with moving sun, panels, and growing plants">
+          <svg id="sceneSvg" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Coverage-based solar field with moving sun and accumulating energy">
             <defs>
               <linearGradient id="skyGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#101b34"/><stop offset="56%" stop-color="#21374b"/><stop offset="100%" stop-color="#d27b4a"/></linearGradient>
               <linearGradient id="groundGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#18352f"/><stop offset="100%" stop-color="#081612"/></linearGradient>
@@ -35,20 +35,11 @@
               <path d="M150 370 Q600 95 1050 370" fill="none" stroke="#dff5f2" stroke-opacity=".18" stroke-width="1" stroke-dasharray="4 10"/>
               <path d="M150 370 Q600 95 1050 370" fill="none" stroke="#f6b73c" stroke-opacity=".25" stroke-width="1"/>
               <g class="scene-labels"><text x="600" y="108" text-anchor="middle">SUN PATH / REPRESENTATIVE DAY</text><text x="600" y="715" text-anchor="middle">FIELD COORDINATES 22.3° N · 114.2° E</text></g>
-              <g id="arrayGroup" transform="translate(0 0)">
-                <path d="M360 555 L605 500 L878 550 L625 612 Z" fill="#07141d" opacity=".8"/>
-                <g class="panel-cluster" transform="translate(390 510) skewY(-12)"><rect width="112" height="46" rx="3" fill="url(#panelGradient)" stroke="#63d6df" stroke-opacity=".75"/><path d="M37 0v46M74 0v46M0 23h112" stroke="#63d6df" stroke-opacity=".34"/></g>
-                <g class="panel-cluster" transform="translate(523 480) skewY(-12)"><rect width="112" height="46" rx="3" fill="url(#panelGradient)" stroke="#63d6df" stroke-opacity=".75"/><path d="M37 0v46M74 0v46M0 23h112" stroke="#63d6df" stroke-opacity=".34"/></g>
-                <g class="panel-cluster" transform="translate(656 505) skewY(-12)"><rect width="112" height="46" rx="3" fill="url(#panelGradient)" stroke="#63d6df" stroke-opacity=".75"/><path d="M37 0v46M74 0v46M0 23h112" stroke="#63d6df" stroke-opacity=".34"/></g>
-                <g class="panel-cluster" transform="translate(789 535) skewY(-12)"><rect width="112" height="46" rx="3" fill="url(#panelGradient)" stroke="#63d6df" stroke-opacity=".75"/><path d="M37 0v46M74 0v46M0 23h112" stroke="#63d6df" stroke-opacity=".34"/></g>
-                <path d="M438 561v72M572 531v72M705 558v72M838 588v72" stroke="#80a5a5" stroke-opacity=".6" stroke-width="4"/>
-                <circle cx="627" cy="552" r="12" fill="#f6b73c" opacity=".14"/><circle cx="627" cy="552" r="4" fill="#f6b73c" filter="url(#softGlow)"/>
-              </g>
-              <g id="plantGroup"></g>
+              <g id="arrayGroup" transform="translate(0 0)"><path id="coveragePlate" d="M300 560 L600 495 L930 555 L630 635 Z" fill="#07141d" opacity=".82"/><path id="coverageGlow" d="M300 560 L600 495 L930 555 L630 635 Z" fill="url(#panelGradient)" stroke="#63d6df" stroke-opacity=".8" stroke-width="2"/><path id="coverageGrid" d="M385 548L685 500M350 575L790 515M430 600L870 540M465 535l-8 82M560 510l-8 103M655 515l-8 103M750 530l-8 90M845 548l-8 75" fill="none" stroke="#63d6df" stroke-opacity=".32" stroke-width="2"/><path id="surfaceContour" d="M250 650 Q600 590 960 650" fill="none" stroke="#71d39d" stroke-opacity=".34" stroke-width="4"/><circle cx="627" cy="552" r="12" fill="#f6b73c" opacity=".14"/><circle cx="627" cy="552" r="4" fill="#f6b73c" filter="url(#softGlow)"/></g>
             </g>
           </svg>
           <div class="scene-overlay scene-overlay-top"><span class="live-pip"></span><span id="sceneStatus">MODEL READY</span><span class="scene-divider"></span><span id="sceneClock">06:00</span><span class="mono">LOCAL SOLAR TIME</span></div>
-          <div class="scene-overlay scene-overlay-bottom"><div><span class="eyebrow">SELECTED CONFIGURATION</span><strong id="sceneConfig">—</strong></div><div><span class="eyebrow">VEGETATION INDEX</span><strong id="sceneGrowth">—</strong></div><div><span class="eyebrow">FIELD SCALE</span><strong id="sceneScale">100%</strong></div></div>
+          <div class="scene-overlay scene-overlay-bottom"><div><span class="eyebrow">SELECTED FIELD</span><strong id="sceneConfig">—</strong></div><div><span class="eyebrow">GENERATED ENERGY</span><strong id="sceneEnergy">0 kWh</strong></div><div><span class="eyebrow">POWER METAPHOR</span><strong id="sceneMetaphor">—</strong></div></div>
           <div class="scene-controls"><button id="zoomOutBtn" type="button" aria-label="Zoom out">−</button><button id="zoomResetBtn" type="button" aria-label="Reset view">100%</button><button id="zoomInBtn" type="button" aria-label="Zoom in">+</button></div>
         </div>
         <div class="stage-footer"><span>DRAG TO PAN · SCROLL TO ZOOM · RUN TO ADVANCE TIME</span><span class="mono">EDUCATIONAL FIELD MODEL / NOT A SITE SURVEY</span></div>
@@ -82,6 +73,8 @@
           <label class="field-label" for="deployment">Design type <span class="tip" title="The installation design changes thermal behavior, cost, land-use trade-offs, and in CSP mode the way sunlight is converted.">?</span></label>
           <select id="deployment" class="select-control"></select>
           <div id="deploymentOptions" class="conditional-options"></div>
+          <div class="field-grid two-up field-grid-field"><div><label class="field-label" for="surface">Surface type</label><select id="surface" class="select-control"><option value="flat">Flat land</option><option value="hilly">Hilly land</option><option value="water">Water surface</option></select></div><div><label class="field-label" for="panelCoverage">Panel coverage <span class="unit">%</span></label><div class="range-line"><input id="panelCoverage" type="range" min="5" max="100" step="1" value="40" /><output id="panelCoverageValue">40%</output></div></div></div>
+          <div class="field-wrap"><label class="field-label" for="fieldArea">Available field area <span class="unit">m²</span></label><input id="fieldArea" class="number-control" type="number" min="100" max="10000000" step="100" value="2500" /></div>
         </section>
 
         <section class="control-block" aria-labelledby="environment-heading">
@@ -130,7 +123,8 @@
         <section class="control-block" aria-labelledby="system-heading">
           <div class="section-kicker"><span>05</span><span id="system-heading">SYSTEM & ECONOMICS</span><span class="rule"></span></div>
           <div class="field-grid two-up">
-            <div><label class="field-label" for="systemSize">System size <span class="unit">kW</span></label><input id="systemSize" class="number-control" type="number" min="1" max="10000" step="1" value="100" /></div>
+            <div><label class="field-label" for="panelCount">Panel count <span class="unit">units</span></label><input id="panelCount" class="number-control" type="number" min="1" max="100000" step="1" value="250" /></div>
+            <div><label class="field-label" for="systemSize">Calculated system size <span class="unit">kW</span></label><input id="systemSize" class="number-control" type="number" min="1" max="10000" step="1" value="100" readonly /></div>
             <div><label class="field-label" for="duration">Simulation duration</label><select id="duration" class="select-control"></select></div>
           </div>
           <label class="field-label" for="speed">Time acceleration <span class="tip" title="The simulation display advances through the selected horizon at this multiplier. The physics model is recalculated whenever inputs change.">?</span></label>

@@ -1,7 +1,7 @@
 
 
-## Interaction revision: model-first field view
+## Array interaction revision
 
-The primary screen is now a full-viewport, draggable and zoomable field model. The scene is the narrative center: the sun travels across a representative solar path, the PV array remains the anchor object, and surrounding vegetation grows as the simulation horizon advances. Pan and zoom are pointer-driven with explicit zoom controls and a reset view affordance. The current technology, location, weather, local solar time, vegetation index, and scale remain visible as a lightweight scene HUD.
+The field model intentionally avoids decorative plants and individual raised panel illustrations. It now renders a single coverage-based array footprint with a translucent module grid, which responds to available field area, panel coverage percentage, and panel count. Panel count is the primary user-controlled quantity; the educational model treats each panel as 400 W and exposes calculated nameplate kW rather than asking the user to maintain two conflicting size inputs.
 
-The former control rail and technical dashboard are now slide-out drawers. Controls open from the left with `Controls` / `⌘K`; technical metrics, charts, comparisons, and assumptions open from the right with `Technical dashboard`. Both drawers are independently scrollable and mobile-safe. The field stage remains visible as the stable context underneath so the user can move between spatial understanding and numeric inspection without losing the model.
+A site-surface selector supports flat land, hilly land, and water surface. Surface choice changes the scene contour and applies explicit educational performance, capex, and O&M modifiers; floating PV keeps a water-body context while allowing the surface selector to remain exploratory. The bottom HUD replaces vegetation with generated kWh and a plain-language EV-travel metaphor. The counter integrates the representative hourly curve as the time-accelerated simulation runs.

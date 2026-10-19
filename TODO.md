@@ -1,9 +1,9 @@
 
 
-## 6. Make the model the center stage
-- The first viewport is a full-screen field model, not the technical dashboard.
-- The field model is draggable/pannable and zoomable with wheel/pointer input plus visible zoom controls and reset view.
-- The sun moves along a representative daily arc as simulation time advances.
-- Vegetation around the array grows as the selected simulation horizon advances, with a visible vegetation index.
-- The scene identifies the active technology, deployment, location, weather, local solar time, and view scale.
-- The control panel opens as a left drawer and the technical dashboard opens as a right drawer; both remain usable on mobile without removing the existing control set.
+## 7. Customize the realistic field array
+- The scene uses one coverage-based surface-mounted array rather than individual panels on sticks, and decorative plants are removed.
+- Users can set panel coverage from 5% to 100% and panel count from 1 to 100,000 units.
+- Users can set available field area from 100 m² to 10,000,000 m²; active covered area is derived from field area × panel coverage.
+- Calculated nameplate capacity uses 400 W per educational model panel and updates when panel count changes.
+- Users can choose flat land, hilly land, or water surface; hilly and water scenarios visibly change the field appearance and apply transparent performance/cost assumptions.
+- As simulation time advances, a generated-energy counter accumulates kWh and shows a plain-language EV-travel metaphor, including an “EVs around Earth” equivalent when large enough.

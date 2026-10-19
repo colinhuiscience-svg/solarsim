@@ -1,7 +1,7 @@
 
 
-## Field view interaction model
+## Array customization and field counter
 
-The first viewport is an interactive field model rather than a chart dashboard. Drag inside the scene to pan across the field, use the wheel or the `− / scale / +` controls to zoom, and use `Reset view` through the scale control to return to the default camera. `Run model` advances local solar time; the sun follows the representative daily arc, the scene HUD updates active configuration and telemetry context, and vegetation scales with the selected horizon progress.
+The field view no longer uses individual panels on posts or decorative plants. It renders a single coverage-based solar array whose footprint responds to the editable panel coverage percentage and available field area. Active covered area is `field area × coverage percentage`. Users choose a panel count directly; each educational model panel is treated as 400 W, so calculated nameplate capacity is `panel count × 0.4 kW`. The site surface can be set to flat land, hilly land, or water surface. Hilly terrain applies a conservative performance and cost adjustment; water receives a small cooling benefit with higher capex/O&M assumptions. Floating PV retains its pond/reservoir/coastal context while the surface selector remains available for comparison experiments.
 
-The numeric simulator remains available without leaving the scene. Open `Controls` (or press `⌘K` / `Ctrl+K`) for the left input drawer. Open `Technical dashboard` for the right-side results drawer containing key metrics, charts, comparisons, cost, CO₂, formulas, and assumptions. Both drawers are independently scrollable and remain available on mobile.
+While the model runs, the field HUD accumulates generated energy from the representative power curve. It also translates the result into a plain-language EV-travel metaphor using an educational 6 km/kWh assumption: for example, “EVs around Earth 1.2×” or “EV travel 840 km.” These are explanatory metaphors, not mobility or grid-dispatch claims.

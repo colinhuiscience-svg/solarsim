@@ -39,7 +39,7 @@ function refreshStaticInputs() {
   const values = {
     location: state.location, season: state.season, date: state.date, latitude: state.latitude, longitude: state.longitude,
     weather: state.weather, temperature: state.temperature, wind: state.wind, humidity: state.humidity, soiling: state.soiling,
-    altitude: state.altitude, tilt: state.tilt, azimuth: state.azimuth, azimuthAngle: state.azimuthAngle, systemSize: state.systemSize,
+    altitude: state.altitude, tilt: state.tilt, azimuth: state.azimuth, azimuthAngle: state.azimuthAngle, surface: state.surface, panelCoverage: state.panelCoverage, panelCount: state.panelCount, fieldArea: state.fieldArea, systemSize: state.systemSize,
     duration: state.duration, speed: state.speed, systemLoss: state.systemLoss, tariff: state.tariff, carbon: state.carbon, household: state.household
   };
   Object.entries(values).forEach(([id, value]) => { const element = $(`#${id}`); if (element) element.value = value; });
@@ -49,6 +49,7 @@ function refreshStaticInputs() {
   $('#altitudeValue').textContent = `${formatNumber(state.altitude)} m`;
   $('#tiltValue').textContent = `${state.tilt}°`;
   $('#systemLossValue').textContent = `${state.systemLoss}%`;
+  $('#panelCoverageValue').textContent = `${state.panelCoverage}%`;
   $('#customLocation').classList.toggle('hidden', state.location !== 'custom');
   $('#specificDateWrap').classList.toggle('hidden', state.season !== 'specific');
   $('#customAzimuth').classList.toggle('hidden', state.azimuth !== 'custom');
@@ -109,7 +110,7 @@ function bindStaticEvents() {
   const bindings = [
     ['location', 'location', String], ['season', 'season', String], ['date', 'date', String], ['latitude', 'latitude', Number], ['longitude', 'longitude', Number],
     ['weather', 'weather', String], ['temperature', 'temperature', Number], ['wind', 'wind', Number], ['humidity', 'humidity', Number], ['soiling', 'soiling', String],
-    ['altitude', 'altitude', Number], ['tilt', 'tilt', Number], ['azimuth', 'azimuth', String], ['azimuthAngle', 'azimuthAngle', Number], ['systemSize', 'systemSize', Number],
+    ['altitude', 'altitude', Number], ['tilt', 'tilt', Number], ['azimuth', 'azimuth', String], ['azimuthAngle', 'azimuthAngle', Number], ['surface', 'surface', String], ['panelCoverage', 'panelCoverage', Number], ['panelCount', 'panelCount', Number], ['fieldArea', 'fieldArea', Number],
     ['duration', 'duration', String], ['speed', 'speed', String], ['systemLoss', 'systemLoss', Number], ['tariff', 'tariff', Number], ['carbon', 'carbon', Number], ['household', 'household', Number]
   ];
   bindings.forEach(([id, key, cast]) => {
@@ -117,6 +118,7 @@ function bindStaticEvents() {
     const eventName = element.type === 'range' || element.type === 'number' ? 'input' : 'change';
     element.addEventListener(eventName, (event) => {
       state[key] = cast(event.target.value);
+      if (id === 'panelCount') state.systemSize = Math.max(1, state.panelCount * 0.4);
       if (id === 'location') { const loc = LOCATIONS[state.location]; state.latitude = loc.lat; state.longitude = loc.lon; state.tilt = Math.round(Math.min(45, Math.max(10, Math.abs(loc.lat) * .76))); refreshStaticInputs(); }
       if (id === 'season') refreshStaticInputs();
       updateRangeOutputs();
@@ -145,6 +147,7 @@ function updateRangeOutputs() {
   $('#altitudeValue').textContent = `${formatNumber(state.altitude)} m`;
   $('#tiltValue').textContent = `${state.tilt}°`;
   $('#systemLossValue').textContent = `${state.systemLoss}%`;
+  $('#panelCoverageValue').textContent = `${state.panelCoverage}%`;
 }
 
 function toggleDrawer(target, force) {
@@ -156,17 +159,25 @@ function toggleDrawer(target, force) {
   document.body.classList.toggle('drawer-open', next);
 }
 
-function plantMarkup(index, x, y, scale) {
-  const leaf = index % 2 ? '#71d39d' : '#63c998';
-  return `<g class="scene-plant" data-plant="${index}" transform="translate(${x} ${y}) scale(${scale} 1)"><path d="M0 0 C-2 -12 2 -26 0 -42" fill="none" stroke="#71a66f" stroke-width="3" stroke-linecap="round"/><path d="M0 -19 C-16 -27 -24 -20 -28 -12 C-16 -11 -7 -14 0 -19Z" fill="${leaf}"/><path d="M0 -29 C15 -37 24 -31 28 -22 C16 -22 8 -24 0 -29Z" fill="${leaf}"/><path d="M0 -39 C-12 -47 -17 -44 -21 -37 C-12 -36 -5 -37 0 -39Z" fill="${leaf}"/></g>`;
+function renderScene() {
+  updateScene();
 }
 
-function renderScene() {
-  const plantGroup = $('#plantGroup');
-  if (!plantGroup) return;
-  const plants = [[176, 595, .9], [246, 626, .7], [318, 592, 1.05], [365, 654, .72], [918, 616, .82], [974, 585, 1.02], [1042, 638, .72], [1101, 592, .9], [286, 700, .58], [1005, 700, .62]];
-  plantGroup.innerHTML = plants.map(([x, y, scale], index) => plantMarkup(index, x, y, scale)).join('');
-  updateScene();
+function cumulativeEnergyAtElapsed() {
+  if (!currentResult) return 0;
+  const hours = Math.max(0, simulation.elapsedHours);
+  const fullDays = Math.floor(hours / 24);
+  const partialHours = hours % 24;
+  const partial = currentResult.powerCurve.slice(0, Math.floor(partialHours)).reduce((sum, point) => sum + point.power, 0);
+  const next = currentResult.powerCurve[Math.min(23, Math.floor(partialHours))];
+  return fullDays * currentResult.dailyEnergy + partial + (next ? next.power * (partialHours % 1) : 0);
+}
+
+function energyMetaphor(kwh) {
+  const evKm = kwh * 6;
+  if (evKm >= 400750) return `EVs around Earth ${formatNumber(evKm / 400750, 1)}×`;
+  if (evKm >= 1000) return `EV travel ${formatNumber(evKm / 1000, 1)}k km`;
+  return `EV travel ${formatNumber(evKm, 0)} km`;
 }
 
 function updateScene() {
@@ -181,20 +192,26 @@ function updateScene() {
   const sunX = isPreview ? 600 : 150 + 900 * daylightT;
   const sunY = isPreview ? 340 : 370 - 275 * Math.sin(Math.PI * daylightT);
   $('#sunGroup').setAttribute('transform', `translate(${(sunX - 210).toFixed(1)} ${(sunY - 235).toFixed(1)})`);
-  const growth = 0.32 + progress * 0.68;
-  $('#plantGroup').querySelectorAll('.scene-plant').forEach((plant, index) => {
-    const micro = 0.9 + (index % 3) * 0.05;
-    plant.setAttribute('transform', plant.getAttribute('transform').replace(/scale\([^)]*\)/, `scale(${micro.toFixed(2)} ${growth.toFixed(2)})`));
-  });
+  const coverage = Math.max(5, Math.min(100, Number(state.panelCoverage) || 40));
+  const areaScale = Math.max(.72, Math.min(1.3, Math.sqrt((Number(state.fieldArea) || 2500) / 2500)));
+  const coverageScale = (0.68 + coverage / 100 * 0.48) * areaScale;
+  $('#coverageGlow').setAttribute('transform', `translate(${600 - 600 * coverageScale} ${560 - 560 * coverageScale}) scale(${coverageScale})`);
+  $('#coveragePlate').setAttribute('transform', `translate(${600 - 600 * coverageScale} ${560 - 560 * coverageScale}) scale(${coverageScale})`);
+  $('#coverageGrid').setAttribute('transform', `translate(${600 - 600 * coverageScale} ${560 - 560 * coverageScale}) scale(${coverageScale})`);
+  const surface = currentResult.deployment.surface || state.surface || 'flat';
+  $('#surfaceContour').setAttribute('d', surface === 'hilly' ? 'M250 650 Q430 560 620 645 T960 620' : surface === 'water' ? 'M250 650 Q600 620 960 650' : 'M250 650 Q600 590 960 650');
+  $('#surfaceContour').setAttribute('stroke', surface === 'water' ? '#63d6df' : '#71d39d');
+  $('#coverageGlow').setAttribute('fill', surface === 'water' ? '#174c5b' : 'url(#panelGradient)');
   const roundedHour = Math.floor(hour);
   const minutes = Math.floor((hour - roundedHour) * 60);
   $('#sceneClock').textContent = `${String(roundedHour).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
   $('#sceneStatus').textContent = simulation.running ? 'MODEL RUNNING' : progress >= 1 ? 'HORIZON COMPLETE' : 'MODEL READY';
-  $('#sceneConfig').textContent = `${currentResult.technology.short} · ${currentResult.deployment.short}`;
+  $('#sceneConfig').textContent = `${currentResult.technology.short} · ${surface} · ${formatNumber(state.panelCount)} panels`;
   $('#sceneReadout').textContent = currentResult.technology.short;
-  $('#sceneLocation').textContent = `${currentResult.location.name} · ${currentResult.weather.name}`;
-  $('#sceneGrowth').textContent = `${Math.round(growth * 100)}% / ${currentResult.deploymentId === 'agri' ? 'shared crop zone' : 'field ecology'}`;
-  $('#sceneScale').textContent = `${Math.round(scene.scale * 100)}%`;
+  $('#sceneLocation').textContent = `${surface} · ${formatNumber(currentResult.coverageArea)} m² active coverage`;
+  const cumulative = cumulativeEnergyAtElapsed();
+  $('#sceneEnergy').textContent = formatEnergy(cumulative);
+  $('#sceneMetaphor').textContent = energyMetaphor(cumulative);
   $('#zoomResetBtn').textContent = `${Math.round(scene.scale * 100)}%`;
 }
 
@@ -361,8 +378,8 @@ function exportCsv() {
   const rows = [
     ['SolarSim Lab educational estimate'],
     ['Parameter', 'Value'],
-    ['Technology', currentResult.technology.name], ['Deployment', currentResult.deployment.name], ['Location', currentResult.location.name], ['Weather', currentResult.weather.name], ['System size (kW)', state.systemSize], ['Horizon', currentResult.duration.name],
-    [], ['Metric', 'Value'], ['Lifetime energy (kWh)', Math.round(currentResult.lifetimeEnergy)], ['Average annual energy (kWh)', Math.round(currentResult.averageAnnual)], ['Final efficiency (%)', (currentResult.finalEfficiency * 100).toFixed(2)], ['Total system cost incl. O&M (USD)', Math.round(currentResult.totalCost)], ['Upfront system cost (USD)', Math.round(currentResult.upfrontCost)], ['Lifetime O&M (USD)', Math.round(currentResult.lifetimeOpex)], ['Cost per watt (USD/W)', currentResult.costPerW.toFixed(3)], ['LCOE (USD/kWh)', currentResult.lcoe.toFixed(4)], ['Simple payback (years)', currentResult.payback.toFixed(2)], ['Capacity factor (%)', (currentResult.capacityFactor * 100).toFixed(2)], ['CO2 avoided (kg)', Math.round(currentResult.co2)], ['Equivalent households', currentResult.households.toFixed(2)],
+    ['Technology', currentResult.technology.name], ['Deployment', currentResult.deployment.name], ['Surface', state.surface], ['Panel count', state.panelCount], ['Panel coverage (%)', state.panelCoverage], ['Available field area (m²)', state.fieldArea], ['Location', currentResult.location.name], ['Weather', currentResult.weather.name], ['System size (kW)', state.systemSize], ['Horizon', currentResult.duration.name],
+    [], ['Metric', 'Value'], ['Generated energy at current simulation time (kWh)', Math.round(cumulativeEnergyAtElapsed())], ['Power metaphor', energyMetaphor(cumulativeEnergyAtElapsed())], ['Lifetime energy (kWh)', Math.round(currentResult.lifetimeEnergy)], ['Average annual energy (kWh)', Math.round(currentResult.averageAnnual)], ['Final efficiency (%)', (currentResult.finalEfficiency * 100).toFixed(2)], ['Total system cost incl. O&M (USD)', Math.round(currentResult.totalCost)], ['Upfront system cost (USD)', Math.round(currentResult.upfrontCost)], ['Lifetime O&M (USD)', Math.round(currentResult.lifetimeOpex)], ['Cost per watt (USD/W)', currentResult.costPerW.toFixed(3)], ['LCOE (USD/kWh)', currentResult.lcoe.toFixed(4)], ['Simple payback (years)', currentResult.payback.toFixed(2)], ['Capacity factor (%)', (currentResult.capacityFactor * 100).toFixed(2)], ['CO2 avoided (kg)', Math.round(currentResult.co2)], ['Equivalent households', currentResult.households.toFixed(2)],
     [], ['Comparison technology', 'Lifetime energy (kWh)', 'LCOE (USD/kWh)', 'Final degradation loss (%)'],
     ...comparisonResults.map((item) => [item.technology.name, Math.round(item.lifetimeEnergy), item.lcoe.toFixed(4), ((1 - item.finalDegradation) * 100).toFixed(2)])
   ];
