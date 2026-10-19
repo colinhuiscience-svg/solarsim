@@ -1,0 +1,291 @@
+export const TECHNOLOGIES = {
+  tandem: {
+    id: 'tandem', name: 'Commercial Tandem Cell', short: 'Commercial tandem',
+    type: 'Perovskite–silicon tandem module', initialEfficiency: 0.26, initialLabel: '26% module efficiency',
+    lifetime: 25, costPerW: 0.15, degradation: 0.0075, tempCoeff: -0.0029,
+    note: 'Higher efficiency; still relatively new technology.', color: '#f6b73c'
+  },
+  longi: {
+    id: 'longi', name: 'LONGi 36.1 Tandem', short: 'LONGi 36.1',
+    type: 'Crystalline silicon–perovskite tandem cell concept', initialCellEfficiency: 0.361, moduleDerate: 0.85,
+    initialEfficiency: 0.361 * 0.85, initialLabel: '36.1% lab cell × 85% module derate ≈ 30.7%',
+    lifetime: 20, costPerW: 0.25, degradation: 0.01, tempCoeff: -0.0027,
+    note: 'Laboratory / record-level cell efficiency; not a commercially available module efficiency.', color: '#b49cff', lab: true
+  },
+  solar: {
+    id: 'solar', name: 'Commercial Solar', short: 'Commercial solar',
+    type: 'Mainstream monocrystalline silicon PV module', initialEfficiency: 0.21, initialLabel: '21% module efficiency',
+    lifetime: 28, costPerW: 0.12, degradation: 0.005, tempCoeff: -0.0035,
+    note: 'Mature, reliable, and lower cost.', color: '#63d6df'
+  },
+  perovskite: {
+    id: 'perovskite', name: 'Commercial Perovskite', short: 'Commercial perovskite',
+    type: 'Single-junction perovskite module', initialEfficiency: 0.19, initialLabel: '19% module efficiency',
+    lifetime: 10, costPerW: 0.20, degradation: 0.02, tempCoeff: -0.0025,
+    note: 'Potentially low-cost and lightweight, but stability and lifetime remain major challenges.', color: '#71d39d'
+  }
+};
+
+export const DEPLOYMENTS = {
+  standard: {
+    id: 'standard', name: 'Standard rooftop / ground-mount PV', short: 'Standard PV',
+    baseFactor: 1, capexMultiplier: 1, opexMultiplier: 1, tempMountFactor: 1,
+    description: 'Fixed tilt, standard mounting, baseline performance.',
+    note: 'Reference case: fixed tilt and conventional access.'
+  },
+  agri: {
+    id: 'agri', name: 'Agrivoltaics', short: 'Agrivoltaics',
+    baseFactor: 0.985, capexMultiplier: 1.12, opexMultiplier: 1.08, tempMountFactor: 0.86,
+    description: 'Elevated panels share land with crops; airflow cools the array slightly.',
+    note: 'Coverage changes the crop-shading trade-off and land-use efficiency.', coverage: 0.4
+  },
+  floating: {
+    id: 'floating', name: 'Aquavoltaics / floating PV', short: 'Floating PV',
+    baseFactor: 1.015, capexMultiplier: 1.18, opexMultiplier: 1.2, tempMountFactor: 0.78,
+    description: 'Water cooling adds a small hot-weather bonus with extra maintenance cost.',
+    note: 'Risks include waves, corrosion, maintenance access, and environmental considerations.', waterType: 'reservoir'
+  },
+  csp: {
+    id: 'csp', name: 'Concentrated Solar Power (CSP)', short: 'CSP',
+    baseFactor: 0.82, capexMultiplier: 2.25, opexMultiplier: 1.65, tempMountFactor: 1.08,
+    description: 'Mirrors concentrate direct normal irradiance onto a receiver; storage can shift output after sunset.',
+    note: 'CSP is not normal PV: it needs strong direct sunlight, tracking, and a receiver/thermal loop.', storage: 4, csp: true
+  }
+};
+
+export const LOCATIONS = {
+  hongkong: { id: 'hongkong', name: 'Hong Kong', lat: 22.3, lon: 114.2, solarHours: 3.9, resource: 0.86 },
+  shanghai: { id: 'shanghai', name: 'Shanghai', lat: 31.2, lon: 121.5, solarHours: 3.6, resource: 0.8 },
+  dubai: { id: 'dubai', name: 'Dubai', lat: 25.2, lon: 55.3, solarHours: 6.1, resource: 1.12 },
+  london: { id: 'london', name: 'London', lat: 51.5, lon: -0.1, solarHours: 2.7, resource: 0.64 },
+  phoenix: { id: 'phoenix', name: 'Phoenix', lat: 33.4, lon: -112.1, solarHours: 6.6, resource: 1.18 },
+  singapore: { id: 'singapore', name: 'Singapore', lat: 1.35, lon: 103.8, solarHours: 4.2, resource: 0.9 },
+  custom: { id: 'custom', name: 'Custom coordinates', lat: 22.3, lon: 114.2, solarHours: 4.2, resource: 0.92 }
+};
+
+export const WEATHER = {
+  clear: { name: 'Clear', factor: 1, dni: 1, cloud: 0 },
+  partly: { name: 'Partly cloudy', factor: 0.76, dni: 0.58, cloud: 0.24 },
+  overcast: { name: 'Overcast', factor: 0.42, dni: 0.18, cloud: 0.58 },
+  lightRain: { name: 'Light rain', factor: 0.53, dni: 0.22, cloud: 0.47 },
+  heavyRain: { name: 'Heavy rain', factor: 0.24, dni: 0.08, cloud: 0.76 },
+  snowy: { name: 'Snowy', factor: 0.31, dni: 0.12, cloud: 0.69 }
+};
+
+export const SOILING = {
+  none: { name: 'None', loss: 0 }, low: { name: 'Low', loss: 0.02 }, medium: { name: 'Medium', loss: 0.06 }, high: { name: 'High', loss: 0.12 }
+};
+
+export const DURATIONS = {
+  day: { name: '1 day', days: 1 }, month: { name: '1 month', days: 30 }, year: { name: '1 year', days: 365 }, ten: { name: '10 years', days: 3650 }, twentyfive: { name: '25 years', days: 9125 }, thirty: { name: '30 years', days: 10950 }
+};
+
+export const SPEEDS = {
+  realtime: { name: 'Real-time', hoursPerSecond: 1 / 3600 }, hour: { name: '1 hour per second', hoursPerSecond: 1 }, day: { name: '1 day per second', hoursPerSecond: 24 }, month: { name: '1 month per second', hoursPerSecond: 720 }
+};
+
+export const PRESETS = {
+  hk: { technology: 'tandem', deployment: 'standard', location: 'hongkong', season: 'specific', date: '2026-06-21', weather: 'partly', temperature: 28, wind: 4, humidity: 65, soiling: 'medium', altitude: 30, tilt: 23, azimuth: 'south', systemSize: 100, duration: 'twentyfive', speed: 'day', systemLoss: 14 },
+  dubai: { technology: 'longi', deployment: 'csp', location: 'dubai', season: 'summer', date: '2026-06-21', weather: 'clear', temperature: 42, wind: 5, humidity: 28, soiling: 'high', altitude: 20, tilt: 25, azimuth: 'south', systemSize: 1000, duration: 'twentyfive', speed: 'month', systemLoss: 12, storage: 8 },
+  floating: { technology: 'solar', deployment: 'floating', location: 'singapore', season: 'specific', date: '2026-03-20', weather: 'partly', temperature: 31, wind: 3.5, humidity: 82, soiling: 'low', altitude: 0, tilt: 12, azimuth: 'south', systemSize: 500, duration: 'twentyfive', speed: 'day', systemLoss: 13, waterType: 'reservoir' },
+  agri: { technology: 'tandem', deployment: 'agri', location: 'shanghai', season: 'specific', date: '2026-09-22', weather: 'partly', temperature: 24, wind: 4, humidity: 68, soiling: 'low', altitude: 80, tilt: 30, azimuth: 'south', systemSize: 250, duration: 'twentyfive', speed: 'day', systemLoss: 14, coverage: 0.4 }
+};
+
+export const DEFAULT_SETTINGS = {
+  technology: 'tandem', deployment: 'standard', location: 'hongkong', season: 'specific', date: '2026-06-21', latitude: 22.3, longitude: 114.2, weather: 'partly', temperature: 28, wind: 4, humidity: 65, soiling: 'medium', altitude: 30, tilt: 23, azimuth: 'south', azimuthAngle: 180, systemSize: 100, duration: 'twentyfive', speed: 'day', systemLoss: 14, tariff: 0.12, carbon: 0.6, household: 4000, coverage: 0.4, waterType: 'reservoir', storage: 4, selectedTechs: ['tandem', 'longi', 'solar', 'perovskite']
+};
+
+export const FORMULAS = [
+  ['Solar position', 'sun factor = max(0, sin(elevation)) × daylight / 12'],
+  ['Usable irradiance', 'irradiance = 1000 × sun factor × weather × resource × altitude × humidity × orientation'],
+  ['Panel temperature', 'Tpanel = Tambient + (irradiance / 1000) × 25 / (wind + 7) × mounting factor'],
+  ['Temperature correction', 'ηtemp = ηinitial × [1 + temperature coefficient × (Tpanel − 25°C)]'],
+  ['Instantaneous power', 'P = system size × ηtemp × (1 − soiling) × (1 − system losses) × deployment factor'],
+  ['Degradation', 'ηyear = ηinitial × (1 − annual degradation)^year'],
+  ['Lifetime energy', 'sum of representative daily energy across the selected horizon, capped at useful lifetime'],
+  ['LCOE', 'LCOE = (upfront cost + lifetime O&M) / lifetime energy'],
+  ['Avoided carbon', 'CO₂ avoided = lifetime energy × editable grid carbon intensity'],
+  ['Capacity factor', 'average annual energy / (system size × 8760 hours)']
+];
+
+const rad = (degrees) => degrees * Math.PI / 180;
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const dayOfYear = (dateString, season) => {
+  const seasonDays = { spring: 80, summer: 172, autumn: 266, winter: 355 };
+  if (season !== 'specific') return seasonDays[season] || 172;
+  const date = new Date(`${dateString || '2026-06-21'}T12:00:00`);
+  const start = new Date(date.getFullYear(), 0, 0);
+  return Math.max(1, Math.floor((date - start) / 86400000));
+};
+
+function resolveLocation(settings) {
+  if (settings.location === 'custom') return { ...LOCATIONS.custom, lat: Number(settings.latitude), lon: Number(settings.longitude), name: 'Custom coordinates', resource: clamp(1.02 - Math.abs(Number(settings.latitude)) / 120, 0.55, 1.18), solarHours: clamp(5.2 - Math.abs(Number(settings.latitude)) / 20, 2.5, 6.4) };
+  return LOCATIONS[settings.location] || LOCATIONS.hongkong;
+}
+
+function orientationFactor(settings, lat) {
+  const azimuthAngles = { north: 0, east: 90, south: 180, west: 270 };
+  const angle = settings.azimuth === 'custom' ? Number(settings.azimuthAngle) : azimuthAngles[settings.azimuth] ?? 180;
+  const hemisphereTarget = lat < 0 ? 0 : 180;
+  const difference = Math.min(Math.abs(angle - hemisphereTarget), 360 - Math.abs(angle - hemisphereTarget));
+  return clamp(1 - difference / 260, 0.68, 1);
+}
+
+function tiltFactor(tilt, lat) {
+  const target = clamp(Math.abs(lat) * 0.76, 10, 42);
+  return clamp(1 - Math.abs(Number(tilt) - target) * 0.006, 0.72, 1);
+}
+
+function deploymentDetails(settings, weather) {
+  const deployment = DEPLOYMENTS[settings.deployment] || DEPLOYMENTS.standard;
+  if (settings.deployment === 'agri') {
+    const coverage = Number(settings.coverage || 0.4);
+    return { ...deployment, coverage, performanceFactor: deployment.baseFactor - coverage * 0.055, coolingFactor: 0.86, capexMultiplier: deployment.capexMultiplier + coverage * 0.12, opexMultiplier: deployment.opexMultiplier + coverage * 0.04, cropImpact: coverage * 58, landUse: 1 + coverage * 1.4, contextNote: `${Math.round(coverage * 100)}% canopy coverage; estimated crop-shading impact ${Math.round(coverage * 58)}%.` };
+  }
+  if (settings.deployment === 'floating') {
+    const water = settings.waterType || 'reservoir';
+    const waterFactor = { pond: 0.99, reservoir: 1.02, coastal: 1.035 }[water] || 1.02;
+    const hotBonus = Number(settings.temperature) > 30 ? 0.028 : 0.008;
+    return { ...deployment, waterType: water, performanceFactor: deployment.baseFactor * waterFactor + hotBonus, coolingFactor: 0.78, capexMultiplier: deployment.capexMultiplier + (water === 'coastal' ? 0.08 : 0), opexMultiplier: deployment.opexMultiplier + (water === 'coastal' ? 0.16 : 0), landUse: 1.22, contextNote: `${water[0].toUpperCase() + water.slice(1)} surface: water cooling bonus ${Math.round(hotBonus * 100)}% in hot conditions; access and corrosion remain risks.` };
+  }
+  if (settings.deployment === 'csp') {
+    const storage = Number(settings.storage || 0);
+    const cloudPenalty = weather.dni;
+    return { ...deployment, storage, performanceFactor: deployment.baseFactor * (0.9 + cloudPenalty * 0.1), coolingFactor: 1.08, capexMultiplier: deployment.capexMultiplier + storage * 0.07, opexMultiplier: deployment.opexMultiplier + storage * 0.03, landUse: 0.7, contextNote: `DNI-dependent receiver model with ${storage ? `${storage}-hour thermal storage` : 'no thermal storage'}; tracking and direct sun are required.` };
+  }
+  return { ...deployment, performanceFactor: deployment.baseFactor, coolingFactor: 1, landUse: 1, contextNote: deployment.note };
+}
+
+function buildPowerCurve(settings, tech, location, deployment, weather, degradation = 1) {
+  const tilt = tiltFactor(settings.tilt, location.lat);
+  const orientation = orientationFactor(settings, location.lat);
+  const baseResource = location.resource * (Number(settings.altitude) / 30000 + 1) * (1 - Number(settings.humidity) * 0.00035);
+  const soilingLoss = SOILING[settings.soiling]?.loss ?? 0.06;
+  const lossFactor = 1 - Number(settings.systemLoss) / 100;
+  const tempCoeff = tech.tempCoeff;
+  const raw = [];
+  for (let hour = 0; hour < 24; hour += 1) {
+    const longitudeShift = ((Number(location.lon) % 15) / 15) * 0.8;
+    const sunAngle = Math.PI * (hour - 6 - longitudeShift) / 12;
+    const daylight = Math.max(0, Math.sin(sunAngle));
+    const seasonal = 0.88 + 0.12 * Math.cos(rad((dayOfYear(settings.date, settings.season) - 172) * 0.98));
+    const irradiance = 1000 * daylight * seasonal * weather.factor * baseResource * tilt * orientation;
+    const panelTemp = Number(settings.temperature) + (irradiance / 1000) * (25 / (Number(settings.wind) + 7)) * deployment.coolingFactor;
+    const temperatureEfficiency = tech.initialEfficiency * (1 + tempCoeff * (panelTemp - 25)) * degradation;
+    const weatherConversion = settings.deployment === 'csp' ? weather.dni * 0.96 : 1;
+    const systemScale = Number(settings.systemSize);
+    const relativePerformance = temperatureEfficiency / tech.initialEfficiency;
+    let power = systemScale * (irradiance / 1000) * relativePerformance * weatherConversion * lossFactor * (1 - soilingLoss) * deployment.performanceFactor;
+    if (settings.deployment === 'csp') power *= 0.82;
+    raw.push({ hour, irradiance: Math.round(irradiance), panelTemp, power: Math.max(0, power), efficiency: Math.max(0, temperatureEfficiency) });
+  }
+  if (settings.deployment === 'csp' && deployment.storage > 0) {
+    const daylightEnergy = raw.reduce((sum, point) => sum + point.power, 0);
+    const dispatch = Math.min(daylightEnergy * 0.16, Number(settings.systemSize) * deployment.storage * 0.18);
+    const available = raw.filter((point) => point.hour >= 11 && point.hour <= 16);
+    available.forEach((point) => { point.power = Math.max(0, point.power - dispatch / available.length); });
+    const evening = Array.from({ length: deployment.storage }, (_, index) => raw[(19 + index) % 24]);
+    evening.forEach((point) => { point.power += dispatch / Math.max(1, evening.length); point.storage = true; });
+  }
+  return raw;
+}
+
+function normalizedHorizon(durationDays, lifetime) {
+  const horizonYears = Math.min(durationDays / 365, lifetime);
+  if (durationDays <= 30) return Array.from({ length: Math.max(1, Math.round(durationDays)) }, (_, index) => ({ label: `D${index + 1}`, year: Math.min(horizonYears, (index + 1) / 365), fraction: (index + 1) / durationDays }));
+  if (durationDays <= 365) return Array.from({ length: 12 }, (_, index) => ({ label: `M${index + 1}`, year: Math.min(horizonYears, (index + 1) / 12), fraction: (index + 1) / 12 }));
+  const count = Math.min(30, Math.max(2, Math.ceil(horizonYears)));
+  return Array.from({ length: count }, (_, index) => ({ label: `Y${index + 1}`, year: Math.min(horizonYears, index + 1), fraction: Math.min(1, (index + 1) / horizonYears) }));
+}
+
+export function calculateSimulation(settings, technologyId = settings.technology) {
+  const tech = TECHNOLOGIES[technologyId] || TECHNOLOGIES.tandem;
+  const location = resolveLocation(settings);
+  const weather = WEATHER[settings.weather] || WEATHER.partly;
+  const deployment = deploymentDetails(settings, weather);
+  const duration = DURATIONS[settings.duration] || DURATIONS.twentyfive;
+  const horizonDays = duration.days;
+  const maxYears = Math.min(horizonDays / 365, tech.lifetime);
+  const baseCurve = buildPowerCurve(settings, tech, location, deployment, weather, 1);
+  const dailyEnergy = baseCurve.reduce((sum, item) => sum + item.power, 0);
+  const averagePanelTemp = baseCurve.reduce((sum, point) => sum + point.panelTemp, 0) / baseCurve.length;
+  const temperatureFactor = 1 + tech.tempCoeff * (averagePanelTemp - 25);
+  const yearlySeries = normalizedHorizon(horizonDays, tech.lifetime);
+  const annualEnergy = dailyEnergy * 365;
+  const cumulativeCurve = [];
+  let cumulative = 0;
+  const energySeries = yearlySeries.map((point) => {
+    const degradation = Math.pow(1 - tech.degradation, Math.max(0, point.year - 1));
+    const periodFraction = horizonDays <= 30 ? 1 / 365 : horizonDays <= 365 ? 1 / 12 : 1;
+    const energy = annualEnergy * degradation * periodFraction;
+    cumulative += energy;
+    cumulativeCurve.push({ label: point.label, value: cumulative });
+    return { ...point, value: energy, cumulative };
+  });
+  const lifetimeEnergy = energySeries.length ? energySeries[energySeries.length - 1].cumulative : 0;
+  const finalDegradation = Math.pow(1 - tech.degradation, Math.max(0, maxYears));
+  const finalEfficiency = tech.initialEfficiency * finalDegradation * temperatureFactor;
+  const costPerW = tech.costPerW * deployment.capexMultiplier;
+  const systemWatts = Number(settings.systemSize) * 1000;
+  const upfrontCost = systemWatts * costPerW;
+  const annualOpex = upfrontCost * 0.012 * deployment.opexMultiplier;
+  const lifetimeOpex = annualOpex * maxYears;
+  const totalCost = upfrontCost + lifetimeOpex;
+  const lcoe = lifetimeEnergy > 0 ? totalCost / lifetimeEnergy : 0;
+  const averageAnnual = maxYears > 0 ? lifetimeEnergy / maxYears : 0;
+  const capacityFactor = systemWatts > 0 ? averageAnnual / (Number(settings.systemSize) * 8760) : 0;
+  const payback = averageAnnual * Number(settings.tariff) > 0 ? upfrontCost / (averageAnnual * Number(settings.tariff)) : 0;
+  const co2 = lifetimeEnergy * Number(settings.carbon);
+  const households = averageAnnual / Number(settings.household);
+  const degradationCurve = yearlySeries.map((point) => ({ label: point.label, value: Math.pow(1 - tech.degradation, Math.max(0, point.year)) * 100 }));
+  const efficiencyCurve = yearlySeries.map((point) => ({ label: point.label, value: tech.initialEfficiency * temperatureFactor * Math.pow(1 - tech.degradation, Math.max(0, point.year)) * 100 }));
+  const powerCurve = baseCurve.map((item) => ({ ...item, power: item.power }));
+  return {
+    technologyId, technology: tech, deploymentId: settings.deployment, deployment, location, weather, duration, maxYears,
+    dailyEnergy, annualEnergy, lifetimeEnergy, averageAnnual, finalEfficiency, finalDegradation, upfrontCost, annualOpex, lifetimeOpex, totalCost,
+    costPerW, lcoe, capacityFactor, payback, co2, households, powerCurve, energySeries, cumulativeCurve, degradationCurve, efficiencyCurve,
+    peakPower: Math.max(...powerCurve.map((point) => point.power)), peakIrradiance: Math.max(...powerCurve.map((point) => point.irradiance)),
+    averagePanelTemp,
+    cropImpact: deployment.cropImpact || 0, landUse: deployment.landUse || 1,
+    description: tech.note, contextNote: deployment.contextNote
+  };
+}
+
+export function calculateComparison(settings, ids = settings.selectedTechs) {
+  return ids.slice(0, 4).map((id) => calculateSimulation(settings, id));
+}
+
+export function getInitialSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('solarsim-settings'));
+    if (saved && typeof saved === 'object') return { ...DEFAULT_SETTINGS, ...saved };
+  } catch { /* ignore malformed browser state */ }
+  return { ...DEFAULT_SETTINGS };
+}
+
+export function saveSettings(settings) {
+  try { localStorage.setItem('solarsim-settings', JSON.stringify(settings)); } catch { /* storage can be unavailable in private contexts */ }
+}
+
+export function getPreset(id) {
+  return { ...DEFAULT_SETTINGS, ...(PRESETS[id] || {}) };
+}
+
+export function formatNumber(value, digits = 0) {
+  return new Intl.NumberFormat('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(Number.isFinite(value) ? value : 0);
+}
+
+export function formatMoney(value, digits = 0) {
+  return `$${formatNumber(value, digits)}`;
+}
+
+export function formatEnergy(kwh) {
+  if (kwh >= 1000000) return `${formatNumber(kwh / 1000000, 2)} GWh`;
+  if (kwh >= 1000) return `${formatNumber(kwh / 1000, 1)} MWh`;
+  return `${formatNumber(kwh, 0)} kWh`;
+}
+
+export function formatPower(kw) {
+  if (kw >= 1000) return { value: formatNumber(kw / 1000, 2), unit: 'MW' };
+  return { value: formatNumber(kw, 1), unit: 'kW' };
+}
