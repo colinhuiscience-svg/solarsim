@@ -118,6 +118,7 @@ export const FORMULAS = [
   ['Degradation', 'ηyear = ηinitial × (1 − annual degradation)^year'],
   ['Lifetime energy', 'sum of representative daily energy across the selected horizon, capped at useful lifetime'],
   ['LCOE', 'LCOE = (upfront cost + lifetime O&M) / lifetime energy'],
+  ['Cost breakdown', 'manufacturing = upfront × 72% for PV or 62% for CSP; installation + BOS = remainder'],
   ['Avoided carbon', 'CO₂ avoided = lifetime energy × editable grid carbon intensity'],
   ['Capacity factor', 'average annual energy / (system size × 8760 hours)']
 ];
@@ -248,6 +249,9 @@ export function calculateSimulation(settings, technologyId = settings.technology
   const costPerW = tech.costPerW * deployment.capexMultiplier;
   const systemWatts = Number(normalizedSettings.systemSize) * 1000;
   const upfrontCost = systemWatts * costPerW;
+  const manufacturingShare = normalizedSettings.deployment === 'csp' ? 0.62 : 0.72;
+  const manufacturingCost = upfrontCost * manufacturingShare;
+  const installationCost = Math.max(0, upfrontCost - manufacturingCost);
   const annualOpex = upfrontCost * 0.012 * deployment.opexMultiplier;
   const lifetimeOpex = annualOpex * maxYears;
   const totalCost = upfrontCost + lifetimeOpex;
@@ -262,7 +266,7 @@ export function calculateSimulation(settings, technologyId = settings.technology
   const powerCurve = baseCurve.map((item) => ({ ...item, power: item.power }));
   return {
     technologyId, technology: tech, deploymentId: settings.deployment, deployment, location, weather, duration, maxYears, panelCount: normalizedSettings.deployment === 'csp' ? null : Number(normalizedSettings.panelCount) || null, panelCoverage: Number(normalizedSettings.panelCoverage) || 40, fieldArea: Number(normalizedSettings.fieldArea) || 2500, coverageArea: (Number(normalizedSettings.fieldArea) || 2500) * (Number(normalizedSettings.panelCoverage) || 40) / 100, surface: normalizedSettings.surface || 'flat',
-    dailyEnergy, annualEnergy, lifetimeEnergy, averageAnnual, finalEfficiency, finalDegradation, upfrontCost, annualOpex, lifetimeOpex, totalCost,
+    dailyEnergy, annualEnergy, lifetimeEnergy, averageAnnual, finalEfficiency, finalDegradation, upfrontCost, manufacturingCost, installationCost, annualOpex, lifetimeOpex, totalCost,
     costPerW, lcoe, capacityFactor, payback, co2, households, powerCurve, energySeries, cumulativeCurve, degradationCurve, efficiencyCurve,
     peakPower: Math.max(...powerCurve.map((point) => point.power)), peakIrradiance: Math.max(...powerCurve.map((point) => point.irradiance)),
     averagePanelTemp,

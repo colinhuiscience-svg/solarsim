@@ -239,3 +239,42 @@ body { overflow: hidden; }
   .control-rail, .main-canvas { width: 100vw; }
   .main-canvas { padding: 0 16px 34px; }
 }
+
+
+/* Mobile-safe drawer layer and animated cost receipt. */
+.drawer-backdrop { position: fixed; inset: 0; z-index: 18; border: 0; background: rgba(3,7,12,.58); opacity: 0; pointer-events: none; transition: opacity .22s ease; backdrop-filter: blur(2px); }
+body.drawer-open .drawer-backdrop { opacity: 1; pointer-events: auto; }
+body.drawer-open .simulation-stage { pointer-events: none; }
+.control-rail, .main-canvas { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.metric-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.printer-button { display: grid; place-items: center; width: 27px; height: 27px; color: var(--amber); background: var(--amber-soft); border: 1px solid rgba(246,183,60,.35); border-radius: 5px; cursor: pointer; transition: transform .18s ease, background .18s ease, color .18s ease; }
+.printer-button:hover, .printer-button:focus-visible { color: #0b0d12; background: var(--amber); transform: translateY(-2px) rotate(-3deg); }
+.printer-button span { font-size: 18px; line-height: 1; }
+.receipt-modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: rgba(2,5,9,.72); opacity: 0; pointer-events: none; transition: opacity .2s ease; backdrop-filter: blur(7px); }
+.receipt-modal.is-visible { opacity: 1; pointer-events: auto; }
+.receipt-paper { width: min(440px, 100%); padding: 22px 20px 18px; color: #182027; background: #f0eadb; border: 1px solid rgba(255,255,255,.48); box-shadow: 0 24px 70px rgba(0,0,0,.52), 0 0 0 8px rgba(240,234,219,.08); transform-origin: top center; }
+.receipt-modal.is-printing .receipt-paper { animation: receipt-print .72s cubic-bezier(.22,.8,.24,1) both; }
+.receipt-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding-bottom: 14px; border-bottom: 1px dashed rgba(24,32,39,.34); }
+.receipt-header .eyebrow { color: #60717b; }
+.receipt-header h2 { margin-top: 3px; color: #182027; font-size: 24px; }
+.receipt-close { display: grid; place-items: center; width: 28px; height: 28px; color: #60717b; background: transparent; border: 1px solid rgba(24,32,39,.22); border-radius: 50%; cursor: pointer; font-size: 19px; line-height: 1; }
+.receipt-close:hover { color: #182027; border-color: #182027; }
+.receipt-machine { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 0; color: #60717b; font: 8px var(--mono); letter-spacing: .1em; text-align: center; }
+.machine-light { width: 6px; height: 6px; flex: 0 0 auto; background: var(--amber); border-radius: 50%; box-shadow: 0 0 0 4px rgba(246,183,60,.18); }
+.receipt-meta, .receipt-line, .receipt-total, .receipt-foot { display: flex; justify-content: space-between; gap: 12px; }
+.receipt-meta { padding: 8px 0 13px; color: #60717b; font: 9px var(--mono); }
+.receipt-lines { display: grid; gap: 10px; padding: 13px 0; border-top: 1px solid rgba(24,32,39,.16); border-bottom: 1px dashed rgba(24,32,39,.34); }
+.receipt-line { color: #38474f; font: 10px var(--mono); }
+.receipt-line strong { color: #182027; font-weight: 600; }
+.receipt-total { align-items: baseline; padding: 16px 0 11px; color: #38474f; font: 9px var(--mono); letter-spacing: .06em; }
+.receipt-total strong { color: #182027; font: 700 24px var(--mono); letter-spacing: -.08em; }
+.receipt-foot { padding-top: 11px; color: #60717b; font: 8px var(--mono); }
+.receipt-foot span:first-child { color: #297a7e; }
+@keyframes receipt-print { 0% { opacity: 0; transform: translateY(-18px) scaleY(.06); filter: blur(1px); } 58% { opacity: 1; transform: translateY(2px) scaleY(1.035); filter: blur(0); } 100% { opacity: 1; transform: translateY(0) scaleY(1); } }
+@media (max-width: 560px) {
+  .receipt-modal { padding: 14px; }
+  .receipt-paper { padding: 18px 15px 15px; }
+  .receipt-header h2 { font-size: 20px; }
+  .receipt-meta { display: grid; gap: 4px; }
+  .receipt-total strong { font-size: 20px; }
+}

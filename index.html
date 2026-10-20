@@ -12,7 +12,7 @@
       <main class="simulation-stage" id="simulationStage" aria-label="Interactive solar model simulation">
         <div class="stage-chrome">
           <div class="stage-brand"><div class="stage-brand-mark" aria-hidden="true">☼</div><div><span class="eyebrow accent-text">LIVE MODEL SPACE</span><strong>SolarSim / Field View</strong></div></div>
-          <div class="stage-actions"><button class="stage-control-button" id="openControlsBtn" type="button">Controls <span>⌘K</span></button><button class="stage-control-button" id="openDashboardBtn" type="button">Technical dashboard <span>↗</span></button><button class="stage-run-button" id="stageSimulateBtn" type="button"><span id="stageSimulateIcon">▶</span><span id="stageSimulateLabel">Run model</span></button></div>
+          <div class="stage-actions"><button class="stage-control-button" id="openControlsBtn" type="button" aria-expanded="false" aria-controls="controlsDrawer">Controls <span>⌘K</span></button><button class="stage-control-button" id="openDashboardBtn" type="button" aria-expanded="false" aria-controls="dashboardDrawer">Technical dashboard <span>↗</span></button><button class="stage-run-button" id="stageSimulateBtn" type="button"><span id="stageSimulateIcon">▶</span><span id="stageSimulateLabel">Run model</span></button></div>
         </div>
         <div class="stage-caption"><div><span class="eyebrow">INTERACTIVE 3D SYSTEM MODEL</span><h1>Shape the <em>field.</em></h1><p>Orbit, pan, and zoom through the detailed engineering model. Tune PV coverage and panel count—or switch to CSP to configure mirrors, receivers, and thermal storage—then run the model to watch energy accumulate.</p></div><div class="stage-readout"><span>ACTIVE SCENE</span><strong id="sceneReadout">—</strong><small id="sceneLocation">—</small></div></div>
         <div class="scene-viewport" id="sceneViewport" aria-label="Draggable and zoomable solar field model">
@@ -24,7 +24,7 @@
         </div>
         <div class="stage-footer"><span>ORBIT / PAN · SCROLL TO ZOOM · RUN TO ADVANCE TIME</span><span class="mono">EDUCATIONAL FIELD MODEL / NOT A SITE SURVEY</span></div>
       </main>
-      <aside class="control-rail" aria-label="Simulation controls">
+      <aside class="control-rail" id="controlsDrawer" aria-label="Simulation controls" aria-hidden="true">
         <div class="brand-lockup">
           <div class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 48 48" role="img"><path d="M24 6v7M24 35v7M6 24h7M35 24h7M11.3 11.3l4.9 4.9M31.8 31.8l4.9 4.9M36.7 11.3l-4.9 4.9M16.2 31.8l-4.9 4.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="24" cy="24" r="8.5" fill="currentColor"/><path d="M9 40h30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -131,7 +131,7 @@
         <div class="rail-foot"><span>MODEL SCOPE</span><span>Transparent estimates · no bankability claims</span></div>
       </aside>
 
-      <main class="main-canvas">
+      <main class="main-canvas" id="dashboardDrawer" aria-label="Technical dashboard" aria-hidden="true">
         <header class="topbar">
           <div class="breadcrumbs"><span class="live-pip"></span><span>ENERGY SYSTEMS</span><span>/</span><span class="accent-text">SOLAR PERFORMANCE LAB</span></div>
           <div class="topbar-actions"><button class="text-action" id="exportBtn" type="button">Export CSV <span>↗</span></button><button class="icon-button" id="helpBtn" type="button" title="Jump to assumptions">?</button><button class="icon-button drawer-close dashboard-close" id="closeDashboardBtn" type="button" aria-label="Close technical dashboard">×</button></div>
@@ -184,6 +184,17 @@
 
         <footer class="main-footer"><span>SolarSim Lab · built for transparent engineering exploration</span><span class="mono">NO BANKABILITY CLAIMS · ALL VALUES ROUNDED</span></footer>
       </main>
+    </div>
+    <button class="drawer-backdrop" id="drawerBackdrop" type="button" aria-label="Close open panel"></button>
+    <div class="receipt-modal" id="receiptModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="receiptTitle">
+      <div class="receipt-paper">
+        <div class="receipt-header"><div><span class="eyebrow">SOLARSIM LAB</span><h2 id="receiptTitle">Manufacturing ticket</h2></div><button class="receipt-close" id="receiptCloseBtn" type="button" aria-label="Close receipt">×</button></div>
+        <div class="receipt-machine"><span class="machine-light"></span><span>THERMAL PRINTER / EDUCATIONAL ESTIMATE</span><span class="machine-light"></span></div>
+        <div class="receipt-meta" id="receiptMeta"></div>
+        <div class="receipt-lines" id="receiptLines"></div>
+        <div class="receipt-total"><span>TOTAL LIFECYCLE COST</span><strong id="receiptTotal">—</strong></div>
+        <div class="receipt-foot"><span id="receiptLcoe">—</span><span>ROUNDED / NO BANKABILITY CLAIMS</span></div>
+      </div>
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script type="module" src="/src/main.js"></script>

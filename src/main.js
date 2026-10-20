@@ -139,10 +139,13 @@ function bindStaticEvents() {
   $('#openDashboardBtn').addEventListener('click', () => toggleDrawer('dashboard'));
   $('#closeControlsBtn').addEventListener('click', () => toggleDrawer('controls', false));
   $('#closeDashboardBtn').addEventListener('click', () => toggleDrawer('dashboard', false));
+  $('#drawerBackdrop').addEventListener('click', () => closeDrawers());
+  $('#receiptCloseBtn').addEventListener('click', () => closeReceipt());
+  $('#receiptModal').addEventListener('click', (event) => { if (event.target.id === 'receiptModal') closeReceipt(); });
   $('#exportBtn').addEventListener('click', exportCsv);
   $('#helpBtn').addEventListener('click', () => $('#assumptions').scrollIntoView({ behavior: 'smooth', block: 'start' }));
   document.querySelectorAll('[data-preset]').forEach((button) => button.addEventListener('click', () => applyPreset(button.dataset.preset)));
-  document.addEventListener('keydown', (event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') toggleSimulation(); if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); toggleDrawer('controls'); } });
+  document.addEventListener('keydown', (event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') toggleSimulation(); if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); toggleDrawer('controls'); } if (event.key === 'Escape') { closeDrawers(); closeReceipt(); } });
 }
 
 function updateRangeOutputs() {
@@ -161,7 +164,22 @@ function toggleDrawer(target, force) {
   const next = typeof force === 'boolean' ? force : !drawer.classList.contains('is-open');
   drawer.classList.toggle('is-open', next);
   if (next) other.classList.remove('is-open');
-  document.body.classList.toggle('drawer-open', next);
+  const openTarget = next ? target : (other.classList.contains('is-open') ? (target === 'controls' ? 'dashboard' : 'controls') : null);
+  $('.control-rail').setAttribute('aria-hidden', String(!$('.control-rail').classList.contains('is-open')));
+  $('.main-canvas').setAttribute('aria-hidden', String(!$('.main-canvas').classList.contains('is-open')));
+  $('#openControlsBtn').setAttribute('aria-expanded', String(openTarget === 'controls'));
+  $('#openDashboardBtn').setAttribute('aria-expanded', String(openTarget === 'dashboard'));
+  document.body.classList.toggle('drawer-open', Boolean(openTarget));
+}
+
+function closeDrawers() {
+  $('.control-rail').classList.remove('is-open');
+  $('.main-canvas').classList.remove('is-open');
+  $('.control-rail').setAttribute('aria-hidden', 'true');
+  $('.main-canvas').setAttribute('aria-hidden', 'true');
+  $('#openControlsBtn').setAttribute('aria-expanded', 'false');
+  $('#openDashboardBtn').setAttribute('aria-expanded', 'false');
+  document.body.classList.remove('drawer-open');
 }
 
 function renderScene() {
@@ -221,6 +239,7 @@ function energyParts(kwh) {
 }
 
 function metric(label, value, unit, tone = '') { return `<div class="metric-card ${tone}"><span class="metric-label">${label}</span><strong class="metric-value">${value}</strong><span class="metric-unit">${unit}</span></div>`; }
+function receiptMetric(label, value, unit, tone = '') { return `<div class="metric-card receipt-metric ${tone}"><div class="metric-heading"><span class="metric-label">${label}</span><button class="printer-button" id="openReceiptBtn" type="button" aria-label="Print cost receipt" title="Print cost receipt"><span aria-hidden="true">⎙</span></button></div><strong class="metric-value">${value}</strong><span class="metric-unit">${unit}</span></div>`; }
 
 function renderMetrics(result) {
   const lifetime = energyParts(result.lifetimeEnergy);
@@ -230,13 +249,39 @@ function renderMetrics(result) {
     metric('Lifetime energy', lifetime.value, lifetime.unit, 'accent'),
     metric('Average annual energy', annual.value, `${annual.unit} / year`),
     metric('Final efficiency', formatNumber(result.finalEfficiency * 100, 1), '%', 'cyan'),
-    metric('Total system cost', formatMoney(result.totalCost), 'USD incl. O&M', 'accent'),
+    receiptMetric('Total system cost', formatMoney(result.totalCost), 'USD incl. O&M · print breakdown', 'accent'),
     metric('Cost per watt', formatMoney(result.costPerW, 2), 'USD / W'),
     metric('LCOE', formatMoney(result.lcoe, 3), 'USD / kWh', 'cyan'),
     metric('Simple payback', payback, 'years', result.payback <= 10 ? 'good' : ''),
     metric('Capacity factor', formatNumber(result.capacityFactor * 100, 1), '% of nameplate', 'good')
   ].join('');
+  $('#openReceiptBtn').addEventListener('click', openReceipt);
   $('#modelTag').textContent = `${result.technology.short.toUpperCase()} · ${result.deployment.short.toUpperCase()}`;
+}
+
+function openReceipt() {
+  if (!currentResult) return;
+  const manufacturing = currentResult.manufacturingCost ?? currentResult.upfrontCost;
+  const installation = currentResult.installationCost ?? 0;
+  const lines = [
+    ['Module / mirror manufacturing', formatMoney(manufacturing)],
+    ['Site installation + BOS', formatMoney(installation)],
+    ['Lifetime maintenance', formatMoney(currentResult.lifetimeOpex)],
+    ['Energy value / year', formatMoney(currentResult.averageAnnual * state.tariff)]
+  ];
+  $('#receiptMeta').innerHTML = `<span>${currentResult.technology.short} · ${currentResult.deployment.short}</span><span>${state.systemSize} kW · ${currentResult.location.name}</span>`;
+  $('#receiptLines').innerHTML = lines.map(([label, value]) => `<div class="receipt-line"><span>${label}</span><strong>${value}</strong></div>`).join('');
+  $('#receiptTotal').textContent = formatMoney(currentResult.totalCost, 0);
+  $('#receiptLcoe').textContent = `LCOE ${formatMoney(currentResult.lcoe, 3)} / kWh · payback ${currentResult.payback > 30 ? '>30' : formatNumber(currentResult.payback, 1)} yr`;
+  $('#receiptModal').classList.remove('is-printing', 'is-visible');
+  requestAnimationFrame(() => $('#receiptModal').classList.add('is-printing', 'is-visible'));
+  $('#receiptModal').setAttribute('aria-hidden', 'false');
+  closeDrawers();
+}
+
+function closeReceipt() {
+  $('#receiptModal').classList.remove('is-visible', 'is-printing');
+  $('#receiptModal').setAttribute('aria-hidden', 'true');
 }
 
 function renderCharts(result, comparisons) {
@@ -266,7 +311,7 @@ function renderComparison(comparisons) {
 function renderEconomics(result) {
   renderDonut($('#costDonut'), result.upfrontCost, result.lifetimeOpex);
   $('#costDonutValue').textContent = formatMoney(result.upfrontCost + result.lifetimeOpex, 0);
-  $('#costList').innerHTML = `<div class="cost-line"><span>Module + BOS</span><strong>${formatMoney(result.upfrontCost)}</strong></div><div class="cost-line"><span>Annual O&M</span><strong>${formatMoney(result.annualOpex)}/yr</strong></div><div class="cost-line"><span>Lifetime O&M</span><strong>${formatMoney(result.lifetimeOpex)}</strong></div><div class="cost-line"><span>Value at ${formatMoney(state.tariff, 2)}/kWh</span><strong>${formatMoney(result.averageAnnual * state.tariff)}/yr</strong></div>`;
+  $('#costList').innerHTML = `<div class="cost-line"><span>Manufacturing / equipment</span><strong>${formatMoney(result.manufacturingCost)}</strong></div><div class="cost-line"><span>Installation + BOS</span><strong>${formatMoney(result.installationCost)}</strong></div><div class="cost-line"><span>Annual maintenance</span><strong>${formatMoney(result.annualOpex)}/yr</strong></div><div class="cost-line"><span>Lifetime maintenance</span><strong>${formatMoney(result.lifetimeOpex)}</strong></div><div class="cost-line"><span>Value at ${formatMoney(state.tariff, 2)}/kWh</span><strong>${formatMoney(result.averageAnnual * state.tariff)}/yr</strong></div>`;
   $('#lcoeValue').textContent = formatMoney(result.lcoe, 3);
   $('#co2Value').textContent = `${formatNumber(result.co2 / 1000, 1)} t`;
   $('#householdValue').textContent = formatNumber(result.households, 1);

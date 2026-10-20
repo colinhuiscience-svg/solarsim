@@ -9,3 +9,10 @@ CSP is intentionally not treated as another PV panel technology. Selecting Conce
 The related TKS tandem research informed the visual and educational asset direction. The tandem module is presented as a finished glass-and-frame module with a restrained educational cutaway concept, using the research stack order: front glass and encapsulant, optional front antireflection treatment, IZO transparent contact, SnO₂ and C₆₀ electron-selective layers, LiF interface, perovskite absorber, Me-4PACz interface, doped indium-oxide / recombination-contact region, silicon heterojunction contact layers, crystalline silicon absorber, rear contact, optional SiO₂ optical buffer, silver reflector, backsheet, frame, junction box and cables. Thin-film thicknesses are educationally exaggerated and are not manufacturing dimensions.
 
 Visual references and source notes are in `references/visual-research.md`; the image files under `references/visual/` are kept as local research references, not presented as owned product photography.
+
+
+## Mobile drawers and printable cost receipt
+
+The stage controls open the technical dashboard and simulation controls as touch-safe drawers. A real backdrop blocks WebGL gestures while a drawer is open; tapping outside, pressing Escape, or using the close button returns to the model stage without leaking pointer events into the canvas.
+
+The **Total system cost** metric includes a printer action. It opens an animated educational receipt with the manufacturing/equipment estimate, installation and balance-of-system cost, annual and lifetime maintenance, total lifecycle cost, LCOE, and simple payback. The cost model allocates 72% of PV upfront cost (62% for CSP) to manufacturing/equipment and the remainder to installation/BOS; these are rounded teaching assumptions, not vendor quotes.
