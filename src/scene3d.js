@@ -14,6 +14,8 @@ let activeMode = '';
 let currentSettings;
 let currentResult;
 let resizeObserver;
+let isInteracting = false;
+let sceneDirty = false;
 const gltfLoader = new GLTFLoader();
 const assetTemplates = {};
 const clock = new THREE.Clock();
@@ -55,7 +57,7 @@ function makePVModule(kind = 'solar') {
     const factor = 4.4 / Math.max(size.x, size.z, .001);
     group.scale.multiplyScalar(factor);
     group.position.y -= bounds.min.y * factor;
-    group.traverse((node) => { if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; } });
+    group.traverse((node) => { if (node.isMesh) { node.castShadow = false; node.receiveShadow = false; } });
     return group;
   }
   const group = new THREE.Group(); group.name = `${kind} detailed PV module`;
@@ -93,8 +95,24 @@ function cloneAsset(key, targetSize, name) {
   const group = assetTemplates[key].clone(true); group.name = name || `${key} imported asset`;
   const bounds = new THREE.Box3().setFromObject(group); const size = bounds.getSize(new THREE.Vector3());
   group.scale.multiplyScalar(targetSize / Math.max(size.x, size.y, size.z, .001));
-  group.traverse((node) => { if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; } });
+  group.traverse((node) => { node.userData.protectedAsset = true; if (node.isMesh) { node.castShadow = false; node.receiveShadow = false; } });
   return group;
+}
+
+function protectedAssetResources() {
+  const resources = new Set();
+  Object.values(assetTemplates).forEach((template) => template.traverse((node) => { if (node.geometry) resources.add(node.geometry); const mats = Array.isArray(node.material) ? node.material : [node.material]; mats.filter(Boolean).forEach((material) => resources.add(material)); }));
+  return resources;
+}
+
+function replaceWorld(nextField) {
+  const oldGeometries = new Set(); const oldMaterials = new Set(); const nextGeometries = new Set(); const nextMaterials = new Set();
+  world.traverse((node) => { if (node.geometry) oldGeometries.add(node.geometry); const mats = Array.isArray(node.material) ? node.material : [node.material]; mats.filter(Boolean).forEach((material) => oldMaterials.add(material)); });
+  nextField.traverse((node) => { if (node.geometry) nextGeometries.add(node.geometry); const mats = Array.isArray(node.material) ? node.material : [node.material]; mats.filter(Boolean).forEach((material) => nextMaterials.add(material)); });
+  const protectedResources = protectedAssetResources();
+  world.clear(); world.add(nextField);
+  oldGeometries.forEach((geometry) => { if (!nextGeometries.has(geometry) && !protectedResources.has(geometry)) geometry.dispose(); });
+  oldMaterials.forEach((material) => { if (!nextMaterials.has(material) && !protectedResources.has(material) && !Object.values(materials).includes(material)) material.dispose(); });
 }
 
 function createGround(surface) {
@@ -182,9 +200,8 @@ function createCSPField(settings) {
 }
 
 function buildWorld(settings, result) {
-  world.clear();
   const field = result.deploymentId === 'csp' ? createCSPField(settings) : createPVField(settings, result);
-  world.add(field);
+  replaceWorld(field);
   activeMode = result.deploymentId === 'csp' ? `csp-${settings.cspArrangement || 'tower'}` : settings.deployment;
 }
 
@@ -202,10 +219,15 @@ export function initScene3D(element) {
   canvas = element;
   scene = new THREE.Scene(); scene.background = new THREE.Color(0x0e1c2d); scene.fog = new THREE.Fog(0x0e1c2d, 18, 42);
   camera = new THREE.PerspectiveCamera(36, 1, .1, 100); camera.position.set(14, 10, 16);
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false }); renderer.setPixelRatio(Math.min(2, window.devicePixelRatio)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
-  controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.dampingFactor = .065; controls.minDistance = 7; controls.maxDistance = 32; controls.maxPolarAngle = Math.PI * .48; controls.target.set(0, .8, 0);
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(1.25, window.devicePixelRatio || 1)); renderer.shadowMap.enabled = false; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+  controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.dampingFactor = .11; controls.rotateSpeed = .42; controls.panSpeed = .62; controls.zoomSpeed = .72; controls.enablePan = true; controls.screenSpacePanning = true; controls.minDistance = 7; controls.maxDistance = 32; controls.maxPolarAngle = Math.PI * .48; controls.target.set(0, .8, 0);
+  controls.touches.ONE = THREE.TOUCH.ROTATE; controls.touches.TWO = THREE.TOUCH.DOLLY_PAN; canvas.draggable = false; canvas.style.touchAction = 'none';
+  canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+  canvas.addEventListener('dragstart', (event) => event.preventDefault());
+  controls.addEventListener('start', () => { isInteracting = true; canvas.classList.add('is-interacting'); });
+  controls.addEventListener('end', () => { isInteracting = false; canvas.classList.remove('is-interacting'); if (sceneDirty && currentSettings && currentResult) { sceneDirty = false; buildWorld(currentSettings, currentResult); } });
   scene.add(new THREE.HemisphereLight(0x9ed1e2, 0x08120f, 1.35)); const fill = new THREE.DirectionalLight(0x6a98b4, .8); fill.position.set(-8, 12, -10); scene.add(fill);
-  sun = mesh(new THREE.SphereGeometry(.5, 24, 16), materials.amber, 'animated sun'); scene.add(sun); sunLight = new THREE.DirectionalLight(0xffe0a0, 3.5); sunLight.castShadow = true; sunLight.shadow.mapSize.set(2048, 2048); scene.add(sunLight);
+  sun = mesh(new THREE.SphereGeometry(.5, 24, 16), materials.amber, 'animated sun'); scene.add(sun); sunLight = new THREE.DirectionalLight(0xffe0a0, 3.5); sunLight.castShadow = false; scene.add(sunLight);
   world = new THREE.Group(); world.name = 'SolarSim field world'; scene.add(world);
   resizeObserver = new ResizeObserver(() => resize()); resizeObserver.observe(canvas.parentElement); resize();
   const assetPaths = {
@@ -214,7 +236,7 @@ export function initScene3D(element) {
     heliostat: ['/models/csp-heliostat.glb'], tower: ['/models/csp-tower.glb'], trough: ['/models/csp-trough.glb'],
     fresnel: ['/models/csp-fresnel.glb'], dish: ['/models/csp-dish.glb'], floating: ['/models/floating-pv-raft.glb'], agri: ['/models/agrivoltaic-rack.glb']
   };
-  const loadAsset = (key, paths, index = 0) => gltfLoader.load(paths[index], (gltf) => { assetTemplates[key] = gltf.scene; activeMode = ''; if (currentSettings && currentResult) buildWorld(currentSettings, currentResult); }, undefined, () => { if (index + 1 < paths.length) loadAsset(key, paths, index + 1); });
+  const loadAsset = (key, paths, index = 0) => gltfLoader.load(paths[index], (gltf) => { assetTemplates[key] = gltf.scene; activeMode = ''; if (currentSettings && currentResult) { if (isInteracting) sceneDirty = true; else buildWorld(currentSettings, currentResult); } }, undefined, () => { if (index + 1 < paths.length) loadAsset(key, paths, index + 1); });
   Object.entries(assetPaths).forEach(([key, paths]) => loadAsset(key, paths));
   const tick = () => { controls.update(); renderer.render(scene, camera); requestAnimationFrame(tick); }; tick();
 }
