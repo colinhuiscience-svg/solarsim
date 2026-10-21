@@ -13,6 +13,19 @@ const simulation = { running: false, elapsedHours: 0, lastFrame: 0, raf: null };
 let currentResult;
 let comparisonResults;
 let toastTimer;
+const themeState = { mode: localStorage.getItem('solarsim-theme') || 'light' };
+
+function applyTheme(mode = themeState.mode) {
+  themeState.mode = mode === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = themeState.mode;
+  const button = $('#themeToggleBtn');
+  if (!button) return;
+  const dark = themeState.mode === 'dark';
+  button.setAttribute('aria-pressed', String(dark));
+  button.title = dark ? 'Switch to field light mode' : 'Switch to dark field mode';
+  $('#themeToggleLabel').textContent = dark ? 'Field dark' : 'Field light';
+  localStorage.setItem('solarsim-theme', themeState.mode);
+}
 
 const setOptions = (element, options, selected) => {
   element.innerHTML = options.map(([value, label]) => `<option value="${value}"${value === selected ? ' selected' : ''}>${label}</option>`).join('');
@@ -137,6 +150,7 @@ function bindStaticEvents() {
   $('#stageSimulateBtn').addEventListener('click', toggleSimulation);
   $('#openControlsBtn').addEventListener('click', () => toggleDrawer('controls'));
   $('#openDashboardBtn').addEventListener('click', () => toggleDrawer('dashboard'));
+  $('#themeToggleBtn').addEventListener('click', () => { applyTheme(themeState.mode === 'dark' ? 'light' : 'dark'); showToast(`${themeState.mode === 'dark' ? 'Dark field' : 'Field light'} mode enabled.`); });
   $('#closeControlsBtn').addEventListener('click', () => toggleDrawer('controls', false));
   $('#closeDashboardBtn').addEventListener('click', () => toggleDrawer('dashboard', false));
   $('#drawerBackdrop').addEventListener('click', () => closeDrawers());
@@ -425,6 +439,7 @@ function showToast(message) {
   const toast = $('#toast'); toast.textContent = message; toast.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
 }
 
+applyTheme();
 initializeControls();
 setupSceneInteractions();
 render();

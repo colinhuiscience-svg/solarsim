@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap');
 
 :root {
   --bg: #080b12;
@@ -278,3 +278,58 @@ body.drawer-open .simulation-stage { pointer-events: none; }
   .receipt-meta { display: grid; gap: 4px; }
   .receipt-total strong { font-size: 20px; }
 }
+
+
+/* Solar Field Journal theme layer — light editorial field by default, dark field mode on demand. */
+:root {
+  --bg: #f4f0e7; --bg-deep: #ebe4d8; --panel: #fcfaf5; --panel-raised: #f0e9dd; --panel-soft: #f6f1e8;
+  --line: #d8d0c3; --line-soft: rgba(83,99,95,.16); --text: #1e2927; --muted: #53635f; --muted-dark: #7a8982;
+  --amber: #b97928; --amber-soft: rgba(197,139,54,.14); --cyan: #668b93; --cyan-soft: rgba(102,139,147,.13); --green: #6f8875; --red: #b85c52; --violet: #8a78a5;
+  --radius: 14px; --display: 'DM Serif Display', Georgia, serif;
+}
+html[data-theme='dark'] {
+  --bg: #141a18; --bg-deep: #0f1412; --panel: #1d2723; --panel-raised: #25322c; --panel-soft: #18211e;
+  --line: #3a4940; --line-soft: rgba(169,181,169,.16); --text: #f1ebdd; --muted: #a9b5a9; --muted-dark: #7e9084;
+  --amber: #d6a650; --amber-soft: rgba(214,166,80,.15); --cyan: #91b8b4; --cyan-soft: rgba(145,184,180,.14); --green: #91ae95; --red: #d98562; --violet: #b6a5cd;
+}
+html { background: var(--bg); transition: background-color .24s ease; }
+body { color: var(--text); background: var(--bg); font-family: 'Manrope', var(--sans); transition: color .24s ease, background-color .24s ease; }
+body::before { opacity: .22; background-image: linear-gradient(var(--line-soft) 1px, transparent 1px), linear-gradient(90deg, var(--line-soft) 1px, transparent 1px); }
+button, input, select { font-family: 'Manrope', var(--sans); }
+.mono, output, .metric-value, .telemetry-cell strong, .receipt-line, .receipt-total strong { font-family: var(--mono); }
+.eyebrow, .section-kicker, .telemetry-label, .impact-label, .field-label, .card-badge, .rail-foot span, .breadcrumbs, .model-tag { letter-spacing: .09em; font-size: 9px; }
+h1, h2, h3, .hero-heading h1, .stage-caption h1 { font-family: 'DM Serif Display', Georgia, serif; font-weight: 400; letter-spacing: -.035em; }
+h2 { font-size: 28px; }
+.stage-chrome { padding: 18px 28px; background: linear-gradient(180deg, color-mix(in srgb, var(--bg-deep) 88%, transparent), color-mix(in srgb, var(--bg-deep) 20%, transparent)); border-bottom-color: color-mix(in srgb, var(--line) 72%, transparent); }
+.stage-brand strong { font-family: 'DM Serif Display', Georgia, serif; font-size: 17px; font-weight: 400; }
+.stage-brand-mark { border-radius: 11px; background: var(--amber-soft); }
+.stage-caption h1 { font-size: clamp(42px, 5vw, 72px); }
+.stage-caption h1 em, .hero-heading h1 em { color: var(--amber); }
+.stage-caption p, .hero-heading p { color: var(--muted); }
+.stage-control-button, .stage-run-button { border-radius: 9px; }
+.stage-control-button { color: var(--muted); background: color-mix(in srgb, var(--panel) 65%, transparent); border-color: var(--line); }
+.stage-control-button:hover { color: var(--text); border-color: var(--amber); background: var(--amber-soft); }
+.stage-run-button { color: var(--panel); background: var(--amber); border-color: var(--amber); box-shadow: 0 8px 22px rgba(185,121,40,.18); }
+.theme-swatch { color: var(--amber); font-size: 14px; line-height: 1; }
+.scene-overlay { color: var(--muted); }
+.scene-overlay-bottom { background: color-mix(in srgb, var(--panel) 84%, transparent); border-color: var(--line); box-shadow: 0 12px 40px color-mix(in srgb, var(--bg-deep) 26%, transparent); }
+.control-rail, .main-canvas { background: color-mix(in srgb, var(--bg) 94%, var(--panel)); border-color: var(--line); }
+.control-rail { box-shadow: 18px 0 55px color-mix(in srgb, var(--bg-deep) 22%, transparent); }
+.main-canvas { box-shadow: -18px 0 55px color-mix(in srgb, var(--bg-deep) 22%, transparent); }
+.brand-mark { border-radius: 11px; background: var(--amber-soft); border-color: color-mix(in srgb, var(--amber) 42%, transparent); }
+.rail-status, .option-card, .check-row, .preset-button, .select-control, .number-control, .date-control { background: var(--panel-soft); border-color: var(--line); border-radius: 9px; }
+.primary-action { border-radius: 9px; box-shadow: 0 8px 20px rgba(185,121,40,.14); }
+.ghost-action { border-radius: 9px; }
+.control-block { padding: 20px 0 21px; }
+.conditional-panel { border-color: color-mix(in srgb, var(--cyan) 45%, transparent); background: var(--cyan-soft); border-radius: 10px; }
+.telemetry-strip, .chart-card, .dashboard-card, .info-card, .metric-card, .impact-card { background: color-mix(in srgb, var(--panel) 93%, transparent); border-color: var(--line); border-radius: var(--radius); box-shadow: 0 10px 30px color-mix(in srgb, var(--bg-deep) 6%, transparent); }
+.telemetry-strip { min-height: 78px; }
+.telemetry-progress .progress-track { background: color-mix(in srgb, var(--line) 62%, var(--panel)); }
+.progress-track span { background: linear-gradient(90deg, var(--amber), var(--green)); }
+.metric-card { min-height: 118px; padding: 17px; }
+.metric-card::after { border-color: color-mix(in srgb, var(--amber) 18%, transparent); }
+.metric-value { font-weight: 500; }
+.chart-line { filter: drop-shadow(0 2px 5px color-mix(in srgb, var(--amber) 17%, transparent)); }
+.drawer-backdrop { background: color-mix(in srgb, var(--bg-deep) 58%, transparent); }
+.receipt-paper { border-radius: 2px; }
+@media (max-width: 760px) { .stage-chrome { padding: 12px 14px; } .stage-actions { max-width: 70%; } .stage-control-button { padding: 0 8px; } .theme-swatch { font-size: 12px; } }
