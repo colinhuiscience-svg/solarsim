@@ -60,6 +60,12 @@ export const CSP_ARRANGEMENTS = {
   dish: { id: 'dish', name: 'Dish / engine', short: 'Parabolic dish engines', factor: .91, capex: .12, note: 'Two-axis dishes focus onto a receiver and engine at the focal point.' }
 };
 
+export const TRACKING_MODES = {
+  fixed: { id: 'fixed', name: 'Fixed tilt', energyGain: 1, capex: 0, opex: 0, energyUse: 0, note: 'Panels hold the chosen installation angle.' },
+  single: { id: 'single', name: 'Single-axis tracking', energyGain: 1.18, capex: 0.12, opex: 0.18, energyUse: 0.008, note: 'Panels follow the sun east–west while keeping the selected tilt.' },
+  dual: { id: 'dual', name: 'Dual-axis tracking', energyGain: 1.30, capex: 0.28, opex: 0.35, energyUse: 0.015, note: 'Panels follow solar azimuth and elevation for maximum capture.' }
+};
+
 const CSP_TECH = {
   id: 'csp', name: 'Concentrated Solar Thermal', short: 'CSP thermal', type: 'Mirrors + receiver + thermal power block', initialEfficiency: .38, initialLabel: '38% solar-to-electric teaching assumption', lifetime: 30, costPerW: .22, degradation: .004, tempCoeff: 0, color: '#f6b73c', note: 'CSP is modeled as a thermal system; PV module technology is not used.'
 };
@@ -103,7 +109,7 @@ export const PRESETS = {
 };
 
 export const DEFAULT_SETTINGS = {
-  technology: 'tandem', deployment: 'standard', cspArrangement: 'tower', location: 'hongkong', season: 'specific', date: '2026-06-21', latitude: 22.3, longitude: 114.2, weather: 'partly', temperature: 28, wind: 4, humidity: 65, soiling: 'medium', altitude: 30, tilt: 23, azimuth: 'south', azimuthAngle: 180, systemSize: 100, panelCount: 250, panelCoverage: 40, fieldArea: 2500, surface: 'flat', duration: 'twentyfive', speed: 'day', systemLoss: 14, tariff: 0.12, carbon: 0.6, household: 4000, coverage: 0.4, waterType: 'reservoir', storage: 4, selectedTechs: ['tandem', 'longi', 'solar', 'perovskite']
+  technology: 'tandem', deployment: 'standard', cspArrangement: 'tower', trackingMode: 'fixed', location: 'hongkong', season: 'specific', date: '2026-06-21', latitude: 22.3, longitude: 114.2, weather: 'partly', temperature: 28, wind: 4, humidity: 65, soiling: 'medium', altitude: 30, tilt: 23, azimuth: 'south', azimuthAngle: 180, systemSize: 100, panelCount: 250, panelCoverage: 40, fieldArea: 2500, surface: 'flat', duration: 'twentyfive', speed: 'day', systemLoss: 14, tariff: 0.12, carbon: 0.6, household: 4000, coverage: 0.4, waterType: 'reservoir', storage: 4, selectedTechs: ['tandem', 'longi', 'solar', 'perovskite']
 };
 
 export const FORMULAS = [
@@ -157,15 +163,16 @@ function deploymentDetails(settings, weather) {
   const surfaceFactor = { flat: 1, hilly: 0.94, water: 1.015 }[surface] || 1;
   const surfaceCapex = { flat: 0, hilly: 0.08, water: 0.16 }[surface] || 0;
   const surfaceOpex = { flat: 0, hilly: 0.05, water: 0.12 }[surface] || 0;
+  const tracking = TRACKING_MODES[settings.trackingMode] || TRACKING_MODES.fixed;
   if (settings.deployment === 'agri') {
     const coverage = Number(settings.coverage || 0.4);
-    return { ...deployment, surface, coverage, performanceFactor: (deployment.baseFactor - coverage * 0.055) * surfaceFactor, coolingFactor: 0.86, capexMultiplier: deployment.capexMultiplier + coverage * 0.12 + surfaceCapex, opexMultiplier: deployment.opexMultiplier + coverage * 0.04 + surfaceOpex, cropImpact: coverage * 58, landUse: 1 + coverage * 1.4, contextNote: `${Math.round(coverage * 100)}% canopy coverage on ${surface} surface; estimated crop-shading impact ${Math.round(coverage * 58)}%.` };
+    return { ...deployment, surface, coverage, tracking, performanceFactor: (deployment.baseFactor - coverage * 0.055) * surfaceFactor, coolingFactor: 0.86, capexMultiplier: deployment.capexMultiplier + coverage * 0.12 + surfaceCapex + tracking.capex, opexMultiplier: deployment.opexMultiplier + coverage * 0.04 + surfaceOpex + tracking.opex, cropImpact: coverage * 58, landUse: 1 + coverage * 1.4, contextNote: `${Math.round(coverage * 100)}% canopy coverage on ${surface} surface; estimated crop-shading impact ${Math.round(coverage * 58)}%. ${tracking.note}` };
   }
   if (settings.deployment === 'floating') {
     const water = settings.waterType || 'reservoir';
     const waterFactor = { pond: 0.99, reservoir: 1.02, coastal: 1.035 }[water] || 1.02;
     const hotBonus = Number(settings.temperature) > 30 ? 0.028 : 0.008;
-    return { ...deployment, surface, waterType: water, performanceFactor: (deployment.baseFactor * waterFactor + hotBonus) * surfaceFactor, coolingFactor: 0.78, capexMultiplier: deployment.capexMultiplier + surfaceCapex + (water === 'coastal' ? 0.08 : 0), opexMultiplier: deployment.opexMultiplier + surfaceOpex + (water === 'coastal' ? 0.16 : 0), landUse: 1.22, contextNote: `${water[0].toUpperCase() + water.slice(1)} water-body context on ${surface} site surface: water cooling bonus ${Math.round(hotBonus * 100)}% in hot conditions; access and corrosion remain risks.` };
+    return { ...deployment, surface, waterType: water, tracking, performanceFactor: (deployment.baseFactor * waterFactor + hotBonus) * surfaceFactor, coolingFactor: 0.78, capexMultiplier: deployment.capexMultiplier + surfaceCapex + (water === 'coastal' ? 0.08 : 0) + tracking.capex, opexMultiplier: deployment.opexMultiplier + surfaceOpex + (water === 'coastal' ? 0.16 : 0) + tracking.opex, landUse: 1.22, contextNote: `${water[0].toUpperCase() + water.slice(1)} water-body context on ${surface} site surface: water cooling bonus ${Math.round(hotBonus * 100)}% in hot conditions; access and corrosion remain risks. ${tracking.note}` };
   }
   if (settings.deployment === 'csp') {
     const storage = Number(settings.storage || 0);
@@ -173,7 +180,7 @@ function deploymentDetails(settings, weather) {
     const arrangement = CSP_ARRANGEMENTS[settings.cspArrangement] || CSP_ARRANGEMENTS.tower;
     return { ...deployment, storage, arrangement: arrangement.id, arrangementFactor: arrangement.factor, performanceFactor: deployment.baseFactor * arrangement.factor * (0.9 + cloudPenalty * 0.1), coolingFactor: 1.08, capexMultiplier: deployment.capexMultiplier + arrangement.capex + storage * 0.07, opexMultiplier: deployment.opexMultiplier + storage * 0.03, landUse: 0.7, contextNote: `${arrangement.name}: ${arrangement.note} ${storage ? `${storage}-hour thermal storage` : 'No thermal storage'}; DNI, tracking, and a thermal receiver are required.` };
   }
-  return { ...deployment, surface, performanceFactor: deployment.baseFactor * surfaceFactor, coolingFactor: 1, capexMultiplier: deployment.capexMultiplier + surfaceCapex, opexMultiplier: deployment.opexMultiplier + surfaceOpex, landUse: 1, contextNote: `${surface[0].toUpperCase() + surface.slice(1)} surface: ${deployment.note}` };
+  return { ...deployment, surface, tracking, performanceFactor: deployment.baseFactor * surfaceFactor, coolingFactor: 1, capexMultiplier: deployment.capexMultiplier + surfaceCapex + tracking.capex, opexMultiplier: deployment.opexMultiplier + surfaceOpex + tracking.opex, landUse: 1, contextNote: `${surface[0].toUpperCase() + surface.slice(1)} surface: ${deployment.note} ${tracking.note}` };
 }
 
 function buildPowerCurve(settings, tech, location, deployment, weather, degradation = 1) {
@@ -183,6 +190,7 @@ function buildPowerCurve(settings, tech, location, deployment, weather, degradat
   const soilingLoss = SOILING[settings.soiling]?.loss ?? 0.06;
   const lossFactor = 1 - Number(settings.systemLoss) / 100;
   const tempCoeff = tech.tempCoeff;
+  const tracking = deployment.tracking || TRACKING_MODES.fixed;
   const raw = [];
   for (let hour = 0; hour < 24; hour += 1) {
     const longitudeShift = ((Number(location.lon) % 15) / 15) * 0.8;
@@ -195,9 +203,11 @@ function buildPowerCurve(settings, tech, location, deployment, weather, degradat
     const weatherConversion = settings.deployment === 'csp' ? weather.dni * 0.96 : 1;
     const systemScale = Number(settings.systemSize);
     const relativePerformance = temperatureEfficiency / tech.initialEfficiency;
-    let power = systemScale * (irradiance / 1000) * relativePerformance * weatherConversion * lossFactor * (1 - soilingLoss) * deployment.performanceFactor;
+    let power = systemScale * (irradiance / 1000) * relativePerformance * weatherConversion * lossFactor * (1 - soilingLoss) * deployment.performanceFactor * tracking.energyGain;
+    const trackerEnergy = power * tracking.energyUse;
+    power -= trackerEnergy;
     if (settings.deployment === 'csp') power *= 0.82;
-    raw.push({ hour, irradiance: Math.round(irradiance), panelTemp, power: Math.max(0, power), efficiency: Math.max(0, temperatureEfficiency) });
+    raw.push({ hour, irradiance: Math.round(irradiance), panelTemp, power: Math.max(0, power), grossPower: Math.max(0, power + trackerEnergy), trackerEnergy, efficiency: Math.max(0, temperatureEfficiency) });
   }
   if (settings.deployment === 'csp' && deployment.storage > 0) {
     const daylightEnergy = raw.reduce((sum, point) => sum + point.power, 0);
@@ -254,7 +264,10 @@ export function calculateSimulation(settings, technologyId = settings.technology
   const installationCost = Math.max(0, upfrontCost - manufacturingCost);
   const annualOpex = upfrontCost * 0.012 * deployment.opexMultiplier;
   const lifetimeOpex = annualOpex * maxYears;
-  const totalCost = upfrontCost + lifetimeOpex;
+  const trackingEnergyAnnual = baseCurve.reduce((sum, item) => sum + item.trackerEnergy, 0) * 365;
+  const trackingEnergyLifetime = trackingEnergyAnnual * maxYears;
+  const trackingEnergyCost = trackingEnergyLifetime * Number(normalizedSettings.tariff || 0);
+  const totalCost = upfrontCost + lifetimeOpex + trackingEnergyCost;
   const lcoe = lifetimeEnergy > 0 ? totalCost / lifetimeEnergy : 0;
   const averageAnnual = maxYears > 0 ? lifetimeEnergy / maxYears : 0;
   const capacityFactor = systemWatts > 0 ? averageAnnual / (Number(normalizedSettings.systemSize) * 8760) : 0;
@@ -266,12 +279,12 @@ export function calculateSimulation(settings, technologyId = settings.technology
   const powerCurve = baseCurve.map((item) => ({ ...item, power: item.power }));
   return {
     technologyId, technology: tech, deploymentId: settings.deployment, deployment, location, weather, duration, maxYears, panelCount: normalizedSettings.deployment === 'csp' ? null : Number(normalizedSettings.panelCount) || null, panelCoverage: Number(normalizedSettings.panelCoverage) || 40, fieldArea: Number(normalizedSettings.fieldArea) || 2500, coverageArea: (Number(normalizedSettings.fieldArea) || 2500) * (Number(normalizedSettings.panelCoverage) || 40) / 100, surface: normalizedSettings.surface || 'flat',
-    dailyEnergy, annualEnergy, lifetimeEnergy, averageAnnual, finalEfficiency, finalDegradation, upfrontCost, manufacturingCost, installationCost, annualOpex, lifetimeOpex, totalCost,
+    dailyEnergy, annualEnergy, lifetimeEnergy, averageAnnual, finalEfficiency, finalDegradation, upfrontCost, manufacturingCost, installationCost, annualOpex, lifetimeOpex, trackingEnergyAnnual, trackingEnergyLifetime, trackingEnergyCost, totalCost,
     costPerW, lcoe, capacityFactor, payback, co2, households, powerCurve, energySeries, cumulativeCurve, degradationCurve, efficiencyCurve,
     peakPower: Math.max(...powerCurve.map((point) => point.power)), peakIrradiance: Math.max(...powerCurve.map((point) => point.irradiance)),
     averagePanelTemp,
     cropImpact: deployment.cropImpact || 0, landUse: deployment.landUse || 1,
-    description: tech.note, contextNote: deployment.contextNote
+    trackingMode: normalizedSettings.trackingMode || 'fixed', description: tech.note, contextNote: deployment.contextNote
   };
 }
 

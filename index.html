@@ -4,25 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#080b12" />
-    <meta name="description" content="SolarSim Lab is an educational solar performance, degradation, and cost simulator." />
-    <title>SolarSim Lab — Solar performance simulator</title>
+    <meta name="description" content="SolarSim is an educational visual model for exploring solar performance, cost, degradation, and design trade-offs." />
+    <title>SolarSim — An educational solar system model</title>
   </head>
   <body>
     <div class="app-shell">
       <main class="simulation-stage" id="simulationStage" aria-label="Interactive solar model simulation">
         <div class="stage-chrome">
-          <div class="stage-brand"><div class="stage-brand-mark" aria-hidden="true">☼</div><div><span class="eyebrow accent-text">LIVE MODEL SPACE</span><strong>SolarSim / Field View</strong></div></div>
-          <div class="stage-actions"><button class="stage-control-button" id="themeToggleBtn" type="button" aria-pressed="false" title="Switch to dark field mode"><span class="theme-swatch" aria-hidden="true">◐</span><span id="themeToggleLabel">Field light</span></button><button class="stage-control-button" id="openControlsBtn" type="button" aria-expanded="false" aria-controls="controlsDrawer">Controls <span>⌘K</span></button><button class="stage-control-button" id="openDashboardBtn" type="button" aria-expanded="false" aria-controls="dashboardDrawer">Technical dashboard <span>↗</span></button><button class="stage-run-button" id="stageSimulateBtn" type="button"><span id="stageSimulateIcon">▶</span><span id="stageSimulateLabel">Run model</span></button></div>
+          <div class="stage-brand"><div class="stage-brand-mark" aria-hidden="true">☼</div><div><span class="eyebrow accent-text">INTERACTIVE MODEL</span><strong>SolarSim / System View</strong></div></div>
+          <div class="stage-actions"><button class="stage-control-button" id="themeToggleBtn" type="button" aria-pressed="false" title="Switch to dark theme"><span class="theme-swatch" aria-hidden="true">◐</span><span id="themeToggleLabel">Light theme</span></button><button class="stage-control-button" id="openControlsBtn" type="button" aria-expanded="false" aria-controls="controlsDrawer">Controls <span>⌘K</span></button><button class="stage-control-button" id="openDashboardBtn" type="button" aria-expanded="false" aria-controls="dashboardDrawer">Technical dashboard <span>↗</span></button><button class="stage-run-button" id="stageSimulateBtn" type="button"><span id="stageSimulateIcon">▶</span><span id="stageSimulateLabel">Run model</span></button></div>
         </div>
-        <div class="stage-caption"><div><span class="eyebrow">INTERACTIVE 3D SYSTEM MODEL</span><h1>Shape the <em>field.</em></h1><p>Orbit, pan, and zoom through the detailed engineering model. Tune PV coverage and panel count—or switch to CSP to configure mirrors, receivers, and thermal storage—then run the model to watch energy accumulate.</p></div><div class="stage-readout"><span>ACTIVE SCENE</span><strong id="sceneReadout">—</strong><small id="sceneLocation">—</small></div></div>
-        <div class="scene-viewport" id="sceneViewport" aria-label="Draggable and zoomable solar field model">
+        <div class="stage-caption"><div><span class="eyebrow">INTERACTIVE 3D SYSTEM MODEL</span><h1>Observe the <em>system.</em></h1><p>A visual study of solar performance, cost, and place. Move through the model, adjust its conditions, and follow the changing balance between energy yield, materials, and time.</p></div><div class="stage-readout"><span>ACTIVE SCENE</span><strong id="sceneReadout">—</strong><small id="sceneLocation">—</small></div></div>
+        <div class="scene-viewport" id="sceneViewport" aria-label="Draggable and zoomable solar system model">
           <div class="scene-grain"></div>
           <canvas id="sceneCanvas" role="img" aria-label="Interactive detailed 3D solar field and CSP thermal plant model"></canvas>
           <div class="scene-overlay scene-overlay-top"><span class="live-pip"></span><span id="sceneStatus">MODEL READY</span><span class="scene-divider"></span><span id="sceneClock">06:00</span><span class="mono">LOCAL SOLAR TIME</span></div>
-          <div class="scene-overlay scene-overlay-bottom"><div><span class="eyebrow">SELECTED FIELD</span><strong id="sceneConfig">—</strong></div><div><span class="eyebrow">GENERATED ENERGY</span><strong id="sceneEnergy">0 kWh</strong></div><div><span class="eyebrow">POWER METAPHOR</span><strong id="sceneMetaphor">—</strong></div></div>
+          <div class="scene-overlay scene-overlay-bottom"><div><span class="eyebrow">SELECTED SYSTEM</span><strong id="sceneConfig">—</strong></div><div><span class="eyebrow">GENERATED ENERGY</span><strong id="sceneEnergy">0 kWh</strong></div><div><span class="eyebrow">POWER METAPHOR</span><strong id="sceneMetaphor">—</strong></div></div>
           <div class="scene-controls"><button id="zoomOutBtn" type="button" aria-label="Zoom out">−</button><button id="zoomResetBtn" type="button" aria-label="Reset view">100%</button><button id="zoomInBtn" type="button" aria-label="Zoom in">+</button></div>
         </div>
-        <div class="stage-footer"><span>ORBIT / PAN · SCROLL TO ZOOM · RUN TO ADVANCE TIME</span><span class="mono">EDUCATIONAL FIELD MODEL / NOT A SITE SURVEY</span></div>
+        <div class="stage-footer"><span>ORBIT / PAN · SCROLL TO ZOOM · RUN TO ADVANCE TIME</span><span class="mono">EDUCATIONAL SYSTEM MODEL / NOT A SITE SURVEY</span></div>
       </main>
       <aside class="control-rail" id="controlsDrawer" aria-label="Simulation controls" aria-hidden="true">
         <div class="brand-lockup">
@@ -97,6 +97,7 @@
             <div><label class="field-label" for="tilt">Panel tilt <span class="unit">°</span> <span class="tip" title="Tilt is the angle up from horizontal. The model rewards a tilt near latitude and penalizes large mismatch.">?</span></label><div class="range-line"><input id="tilt" type="range" min="0" max="90" step="1" value="23" /><output id="tiltValue">23°</output></div></div>
             <div><label class="field-label" for="azimuth">Azimuth / orientation</label><select id="azimuth" class="select-control"><option value="south">South</option><option value="east">East</option><option value="west">West</option><option value="north">North</option><option value="custom">Custom angle</option></select></div>
           </div>
+          <div class="field-wrap"><label class="field-label" for="trackingMode">Sun-following mode <span class="tip" title="Tracking can increase energy yield, but adds manufacturing, maintenance, and motor energy costs.">?</span></label><select id="trackingMode" class="select-control"><option value="fixed">Fixed tilt</option><option value="single">Single-axis tracking</option><option value="dual">Dual-axis tracking</option></select><p class="micro-note" id="trackingNote"></p></div>
           <div id="customAzimuth" class="field-wrap hidden"><label class="field-label" for="azimuthAngle">Custom azimuth <span class="unit">° from north</span></label><input id="azimuthAngle" class="number-control" type="number" min="0" max="360" step="1" value="180" /></div>
         </section>
 

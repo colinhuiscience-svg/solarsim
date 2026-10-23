@@ -333,3 +333,16 @@ h2 { font-size: 28px; }
 .drawer-backdrop { background: color-mix(in srgb, var(--bg-deep) 58%, transparent); }
 .receipt-paper { border-radius: 2px; }
 @media (max-width: 760px) { .stage-chrome { padding: 12px 14px; } .stage-actions { max-width: 70%; } .stage-control-button { padding: 0 8px; } .theme-swatch { font-size: 12px; } }
+
+
+/* Contrast and calm chrome corrections */
+.stage-chrome, .main-canvas .topbar { background: var(--panel); background-image: none; backdrop-filter: none; }
+.stage-chrome { color: var(--text); border-bottom-color: var(--line); }
+.stage-brand strong, .stage-caption h1, .stage-caption p, .stage-readout strong, .stage-control-button { color: var(--text); }
+.eyebrow, .section-kicker, .telemetry-label, .impact-label, .field-label, .card-badge, .rail-foot span, .breadcrumbs, .model-tag, .metric-label { color: var(--muted); }
+.micro-note, .metric-unit, .telemetry-unit, .chart-meta, .card-foot, .compare-caption { color: var(--muted); }
+.chart-axis-label { fill: var(--muted); }
+.scene-viewport::after { background: linear-gradient(180deg, color-mix(in srgb, var(--bg-deep) 8%, transparent), transparent 32%, transparent 72%, color-mix(in srgb, var(--bg-deep) 28%, transparent)); }
+html[data-theme='light'] .control-rail, html[data-theme='light'] .main-canvas { color: var(--text); }
+.csp-disabled { opacity: .5; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; } }

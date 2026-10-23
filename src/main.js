@@ -1,6 +1,6 @@
 import './styles.css';
 import {
-  TECHNOLOGIES, DEPLOYMENTS, CSP_ARRANGEMENTS, LOCATIONS, WEATHER, SOILING, DURATIONS, SPEEDS, FORMULAS,
+  TECHNOLOGIES, DEPLOYMENTS, CSP_ARRANGEMENTS, TRACKING_MODES, LOCATIONS, WEATHER, SOILING, DURATIONS, SPEEDS, FORMULAS,
   DEFAULT_SETTINGS, calculateSimulation, calculateComparison, getInitialSettings, saveSettings,
   getPreset, formatNumber, formatMoney, formatEnergy, formatPower
 } from './model.js';
@@ -22,8 +22,8 @@ function applyTheme(mode = themeState.mode) {
   if (!button) return;
   const dark = themeState.mode === 'dark';
   button.setAttribute('aria-pressed', String(dark));
-  button.title = dark ? 'Switch to field light mode' : 'Switch to dark field mode';
-  $('#themeToggleLabel').textContent = dark ? 'Field dark' : 'Field light';
+  button.title = dark ? 'Switch to light theme' : 'Switch to dark theme';
+  $('#themeToggleLabel').textContent = dark ? 'Dark theme' : 'Light theme';
   localStorage.setItem('solarsim-theme', themeState.mode);
 }
 
@@ -52,7 +52,7 @@ function refreshStaticInputs() {
   const values = {
     location: state.location, season: state.season, date: state.date, latitude: state.latitude, longitude: state.longitude,
     weather: state.weather, temperature: state.temperature, wind: state.wind, humidity: state.humidity, soiling: state.soiling,
-    altitude: state.altitude, tilt: state.tilt, azimuth: state.azimuth, azimuthAngle: state.azimuthAngle, surface: state.surface, panelCoverage: state.panelCoverage, panelCount: state.panelCount, fieldArea: state.fieldArea, systemSize: state.systemSize,
+    altitude: state.altitude, tilt: state.tilt, azimuth: state.azimuth, azimuthAngle: state.azimuthAngle, trackingMode: state.trackingMode, surface: state.surface, panelCoverage: state.panelCoverage, panelCount: state.panelCount, fieldArea: state.fieldArea, systemSize: state.systemSize,
     duration: state.duration, speed: state.speed, systemLoss: state.systemLoss, tariff: state.tariff, carbon: state.carbon, household: state.household
   };
   Object.entries(values).forEach(([id, value]) => { const element = $(`#${id}`); if (element) element.value = value; });
@@ -66,8 +66,9 @@ function refreshStaticInputs() {
   $('#customLocation').classList.toggle('hidden', state.location !== 'custom');
   $('#specificDateWrap').classList.toggle('hidden', state.season !== 'specific');
   $('#customAzimuth').classList.toggle('hidden', state.azimuth !== 'custom');
+  $('#trackingNote').textContent = TRACKING_MODES[state.trackingMode || 'fixed']?.note || '';
   const cspMode = state.deployment === 'csp';
-  ['panelCount', 'panelCoverage'].forEach((id) => { const element = $(`#${id}`); if (element) { element.disabled = cspMode; element.closest('.field-wrap, .field-grid')?.classList.toggle('csp-disabled', cspMode); } });
+  ['panelCount', 'panelCoverage', 'trackingMode'].forEach((id) => { const element = $(`#${id}`); if (element) { element.disabled = cspMode; element.closest('.field-wrap, .field-grid')?.classList.toggle('csp-disabled', cspMode); } });
 }
 
 function renderTechnologyOptions() {
@@ -128,7 +129,7 @@ function bindStaticEvents() {
   const bindings = [
     ['location', 'location', String], ['season', 'season', String], ['date', 'date', String], ['latitude', 'latitude', Number], ['longitude', 'longitude', Number],
     ['weather', 'weather', String], ['temperature', 'temperature', Number], ['wind', 'wind', Number], ['humidity', 'humidity', Number], ['soiling', 'soiling', String],
-    ['altitude', 'altitude', Number], ['tilt', 'tilt', Number], ['azimuth', 'azimuth', String], ['azimuthAngle', 'azimuthAngle', Number], ['surface', 'surface', String], ['panelCoverage', 'panelCoverage', Number], ['panelCount', 'panelCount', Number], ['fieldArea', 'fieldArea', Number],
+    ['altitude', 'altitude', Number], ['tilt', 'tilt', Number], ['azimuth', 'azimuth', String], ['azimuthAngle', 'azimuthAngle', Number], ['trackingMode', 'trackingMode', String], ['surface', 'surface', String], ['panelCoverage', 'panelCoverage', Number], ['panelCount', 'panelCount', Number], ['fieldArea', 'fieldArea', Number],
     ['duration', 'duration', String], ['speed', 'speed', String], ['systemLoss', 'systemLoss', Number], ['tariff', 'tariff', Number], ['carbon', 'carbon', Number], ['household', 'household', Number]
   ];
   bindings.forEach(([id, key, cast]) => {
@@ -150,7 +151,7 @@ function bindStaticEvents() {
   $('#stageSimulateBtn').addEventListener('click', toggleSimulation);
   $('#openControlsBtn').addEventListener('click', () => toggleDrawer('controls'));
   $('#openDashboardBtn').addEventListener('click', () => toggleDrawer('dashboard'));
-  $('#themeToggleBtn').addEventListener('click', () => { applyTheme(themeState.mode === 'dark' ? 'light' : 'dark'); showToast(`${themeState.mode === 'dark' ? 'Dark field' : 'Field light'} mode enabled.`); });
+  $('#themeToggleBtn').addEventListener('click', () => { applyTheme(themeState.mode === 'dark' ? 'light' : 'dark'); showToast(`${themeState.mode === 'dark' ? 'Dark theme' : 'Light theme'} enabled.`); });
   $('#closeControlsBtn').addEventListener('click', () => toggleDrawer('controls', false));
   $('#closeDashboardBtn').addEventListener('click', () => toggleDrawer('dashboard', false));
   $('#drawerBackdrop').addEventListener('click', () => closeDrawers());
@@ -230,7 +231,7 @@ function updateScene() {
   const surface = currentResult.deployment.surface || state.surface || 'flat';
   const sceneMode = currentResult.deploymentId === 'csp' ? `${CSP_ARRANGEMENTS[state.cspArrangement || 'tower'].short} · ${state.storage}h storage` : `${surface} · ${formatNumber(state.panelCount)} panels`;
   $('#sceneConfig').textContent = currentResult.deploymentId === 'csp' ? `${sceneMode} · mirrors only` : `${currentResult.technology.short} · ${sceneMode}`;
-  $('#sceneReadout').textContent = currentResult.deploymentId === 'csp' ? 'CSP thermal field' : currentResult.technology.short;
+  $('#sceneReadout').textContent = currentResult.deploymentId === 'csp' ? 'CSP thermal system' : currentResult.technology.short;
   $('#sceneLocation').textContent = currentResult.deploymentId === 'csp' ? `${state.cspArrangement || 'tower'} arrangement · DNI receiver model` : `${surface} · ${formatNumber(currentResult.coverageArea)} m² active coverage`;
   const cumulative = cumulativeEnergyAtElapsed();
   $('#sceneEnergy').textContent = formatEnergy(cumulative);
@@ -281,6 +282,7 @@ function openReceipt() {
     ['Module / mirror manufacturing', formatMoney(manufacturing)],
     ['Site installation + BOS', formatMoney(installation)],
     ['Lifetime maintenance', formatMoney(currentResult.lifetimeOpex)],
+    ['Tracker energy use', `${formatNumber(currentResult.trackingEnergyLifetime || 0)} kWh · ${formatMoney(currentResult.trackingEnergyCost || 0)}`],
     ['Energy value / year', formatMoney(currentResult.averageAnnual * state.tariff)]
   ];
   $('#receiptMeta').innerHTML = `<span>${currentResult.technology.short} · ${currentResult.deployment.short}</span><span>${state.systemSize} kW · ${currentResult.location.name}</span>`;
@@ -325,7 +327,7 @@ function renderComparison(comparisons) {
 function renderEconomics(result) {
   renderDonut($('#costDonut'), result.upfrontCost, result.lifetimeOpex);
   $('#costDonutValue').textContent = formatMoney(result.upfrontCost + result.lifetimeOpex, 0);
-  $('#costList').innerHTML = `<div class="cost-line"><span>Manufacturing / equipment</span><strong>${formatMoney(result.manufacturingCost)}</strong></div><div class="cost-line"><span>Installation + BOS</span><strong>${formatMoney(result.installationCost)}</strong></div><div class="cost-line"><span>Annual maintenance</span><strong>${formatMoney(result.annualOpex)}/yr</strong></div><div class="cost-line"><span>Lifetime maintenance</span><strong>${formatMoney(result.lifetimeOpex)}</strong></div><div class="cost-line"><span>Value at ${formatMoney(state.tariff, 2)}/kWh</span><strong>${formatMoney(result.averageAnnual * state.tariff)}/yr</strong></div>`;
+  $('#costList').innerHTML = `<div class="cost-line"><span>Manufacturing / equipment</span><strong>${formatMoney(result.manufacturingCost)}</strong></div><div class="cost-line"><span>Installation + BOS</span><strong>${formatMoney(result.installationCost)}</strong></div><div class="cost-line"><span>Annual maintenance</span><strong>${formatMoney(result.annualOpex)}/yr</strong></div><div class="cost-line"><span>Lifetime maintenance</span><strong>${formatMoney(result.lifetimeOpex)}</strong></div><div class="cost-line"><span>Tracker energy use</span><strong>${formatNumber(result.trackingEnergyAnnual || 0)} kWh/yr</strong></div><div class="cost-line"><span>Value at ${formatMoney(state.tariff, 2)}/kWh</span><strong>${formatMoney(result.averageAnnual * state.tariff)}/yr</strong></div>`;
   $('#lcoeValue').textContent = formatMoney(result.lcoe, 3);
   $('#co2Value').textContent = `${formatNumber(result.co2 / 1000, 1)} t`;
   $('#householdValue').textContent = formatNumber(result.households, 1);
