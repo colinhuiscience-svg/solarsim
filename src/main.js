@@ -1,447 +1,102 @@
 import './styles.css';
-import {
-  TECHNOLOGIES, DEPLOYMENTS, CSP_ARRANGEMENTS, TRACKING_MODES, LOCATIONS, WEATHER, SOILING, DURATIONS, SPEEDS, FORMULAS,
-  DEFAULT_SETTINGS, calculateSimulation, calculateComparison, getInitialSettings, saveSettings,
-  getPreset, formatNumber, formatMoney, formatEnergy, formatPower
-} from './model.js';
-import { renderLineChart, renderComparisonBars, renderDonut } from './charts.js';
-import { initScene3D, updateScene3D, zoomScene3D, resetScene3D, getSceneZoom } from './scene3d.js';
+import { initScene3D, setSceneView, setLayerVisibility, setSelectedPart, zoomScene3D, resetScene3D } from './scene3d.js';
 
+const VIEW_PRESETS = [
+  { id: 'assembly', label: 'Complete assembly', short: 'Assembly', code: 'ASM', note: 'Every purchased component stays separate in the scene. Use the preset views to review access, routing, and removal order before fabrication.', dims: ['400 × 400 × 5 mm base', '16 chambers / 70 mm pitch', '500 × 400 mm max footprint'] },
+  { id: 'top', label: 'Top view', short: 'Top', code: 'TOP', note: 'Read the chamber grid, removable terrain skin, LED perimeter, service edge, and mounting zones from above.', dims: ['300 × 300 mm skin', '280 × 280 mm active area', '50 × 50 mm pockets'] },
+  { id: 'front', label: 'Front view', short: 'Front', code: 'FR', note: 'Check the 30–40 mm inflation envelope, the raised perimeter lip, and the clear removable skin above the chambers.', dims: ['30–40 mm inflation', '8 mm min spacer condition', '1 mm silicone skin'] },
+  { id: 'side', label: 'Side view', short: 'Side', code: 'SIDE', note: 'Use this view to verify total stack height, service extension, and the valve bank’s rear/right access direction.', dims: ['80–120 mm assembled height', '20 mm pump clearance', '10 mm valve clearance'] },
+  { id: 'exploded', label: 'Exploded view', short: 'Exploded', code: 'EXP', note: 'Layers separate only for explanation: base → LED frame → chambers → skin → valve/electronics service hardware.', dims: ['Removal order shown', 'Skin remains unglued', 'Hardware stays reachable'] },
+  { id: 'pneumatic', label: 'Pneumatic routing', short: 'Air path', code: 'AIR', note: 'Blue lines trace pump → pressure transducer → manifold → V1–V16 → C1–C16. Keep bends wide and tubes away from sharp edges.', dims: ['4 mm PU tubing', '1 → 16 manifold', 'C1 ↔ V1 mapping'] },
+  { id: 'electrical', label: 'Electrical routing', short: 'Wiring', code: 'ELEC', note: 'Terracotta is 12 V power; violet is the 5 V LED/data lane; graphite is USB/control. Keep the two power domains physically separate.', dims: ['12 V: pump / valves / relay', '5 V: LED controller / strip', 'USB: Mac → control modules'] },
+];
+
+const PARTS = [
+  { id: 'base', badge: '01', label: 'Acrylic chamber base', meta: '400 × 400 × 5 mm', note: 'Main structural plate. Cut from clear acrylic; deburr all rear/right tubing channels before installing the soft parts.', dims: ['400 × 400 mm', '5 mm acrylic', 'DXF + SCAD'] },
+  { id: 'terrain', badge: '02', label: 'Terrain / chamber layer', meta: '16 TPU chambers + silicone', note: 'Sixteen simplified inflatable bladders sit on 70 mm pitch under a removable 300 × 300 × 1 mm silicone skin.', dims: ['4 × 4 chambers', '50 × 50 mm pocket', '30–40 mm inflation'] },
+  { id: 'valves', badge: '03', label: 'Valve bank V1–V16', meta: '2 rows × 8 valves', note: 'SainSmart-compatible 12 V 3/2 NC envelopes with 10 mm service clearance and labelled tube exits.', dims: ['16 × 20 × 30 × 40 mm', '10 mm clearance', '4 mm ports'] },
+  { id: 'pump', badge: '04', label: 'Pump + pressure chain', meta: 'Pump / sensor / manifold', note: 'Keep the positive-pressure path short: pump → transducer → 1-to-16 manifold. The pump has 20 mm minimum clearance.', dims: ['Pump 100 × 60 × 50', 'Sensor 40 × 25 × 25', 'Manifold service edge'] },
+  { id: 'electronics', badge: '05', label: 'Control + power', meta: 'Relay / ADC / PSU', note: '12 V pneumatic power and 5 V LED power use separate physical lanes. USB access remains reachable after the skin is fitted.', dims: ['Relay 150 × 90 × 20', 'Mean Well 99 × 82 × 30', '10 mm electronics clearance'] },
+  { id: 'led', badge: '06', label: 'LED frame', meta: 'WS2812B perimeter', note: 'A 10 mm strip channel wraps the 300 mm terrain area. The diffuser gap sits above the frame and never blocks chamber inflation.', dims: ['1–2 m strip', '30 LEDs / m', '10 mm strip width'] },
+];
+
+const LAYERS = [
+  { id: 'structure', label: 'Structure', tone: 'structure' },
+  { id: 'terrain', label: 'Terrain + skin', tone: 'terrain' },
+  { id: 'hardware', label: 'Purchased hardware', tone: 'hardware' },
+  { id: 'pneumatic', label: 'Pneumatic routing', tone: 'air' },
+  { id: 'electrical', label: 'Electrical routing', tone: 'power' },
+];
+
+const state = { view: 'assembly', selected: 'assembly', theme: localStorage.getItem('solarsim-cad-theme') || 'light', layers: Object.fromEntries(LAYERS.map((layer) => [layer.id, true])) };
 const $ = (selector) => document.querySelector(selector);
-const state = getInitialSettings();
-const simulation = { running: false, elapsedHours: 0, lastFrame: 0, raf: null };
-let currentResult;
-let comparisonResults;
-let toastTimer;
-const themeState = { mode: localStorage.getItem('solarsim-theme') || 'light' };
+const currentView = () => VIEW_PRESETS.find((view) => view.id === state.view) || VIEW_PRESETS[0];
+const selectedPart = () => PARTS.find((part) => part.id === state.selected) || null;
 
-function applyTheme(mode = themeState.mode) {
-  themeState.mode = mode === 'dark' ? 'dark' : 'light';
-  document.documentElement.dataset.theme = themeState.mode;
-  const button = $('#themeToggleBtn');
-  if (!button) return;
-  const dark = themeState.mode === 'dark';
-  button.setAttribute('aria-pressed', String(dark));
-  button.title = dark ? 'Switch to light theme' : 'Switch to dark theme';
-  $('#themeToggleLabel').textContent = dark ? 'Dark theme' : 'Light theme';
-  localStorage.setItem('solarsim-theme', themeState.mode);
+function applyTheme() {
+  document.documentElement.dataset.theme = state.theme;
+  localStorage.setItem('solarsim-cad-theme', state.theme);
+  $('#themeToggle').textContent = state.theme === 'dark' ? '☼' : '◐';
+  $('#themeToggle').setAttribute('aria-label', state.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
 }
 
-const setOptions = (element, options, selected) => {
-  element.innerHTML = options.map(([value, label]) => `<option value="${value}"${value === selected ? ' selected' : ''}>${label}</option>`).join('');
-};
-
-function initializeControls() {
-  $('#location').innerHTML = Object.values(LOCATIONS).map((location) => `<option value="${location.id}">${location.name}</option>`).join('');
-  setOptions($('#weather'), Object.entries(WEATHER).map(([key, item]) => [key, item.name]), state.weather);
-  setOptions($('#soiling'), Object.entries(SOILING).map(([key, item]) => [key, item.name]), state.soiling);
-  setOptions($('#duration'), Object.entries(DURATIONS).map(([key, item]) => [key, item.name]), state.duration);
-  setOptions($('#speed'), Object.entries(SPEEDS).map(([key, item]) => [key, item.name]), state.speed);
-  setOptions($('#deployment'), Object.entries(DEPLOYMENTS).map(([key, item]) => [key, item.name]), state.deployment);
-  $('#location').value = state.location;
-  $('#season').value = state.season;
-  $('#date').value = state.date;
-  $('#azimuth').value = state.azimuth;
-  refreshStaticInputs();
-  renderTechnologyOptions();
-  renderComparisonOptions();
-  bindStaticEvents();
+function renderViews() {
+  $('#viewList').innerHTML = VIEW_PRESETS.map((view, index) => `<button class="view-button ${state.view === view.id ? 'active' : ''}" type="button" data-view="${view.id}" aria-pressed="${state.view === view.id}"><span class="view-index">${String(index + 1).padStart(2, '0')}</span><span>${view.short}</span><small>${view.label}</small></button>`).join('');
+  $('#viewList').querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => selectView(button.dataset.view)));
 }
 
-function refreshStaticInputs() {
-  const values = {
-    location: state.location, season: state.season, date: state.date, latitude: state.latitude, longitude: state.longitude,
-    weather: state.weather, temperature: state.temperature, wind: state.wind, humidity: state.humidity, soiling: state.soiling,
-    altitude: state.altitude, tilt: state.tilt, azimuth: state.azimuth, azimuthAngle: state.azimuthAngle, trackingMode: state.trackingMode, surface: state.surface, panelCoverage: state.panelCoverage, panelCount: state.panelCount, fieldArea: state.fieldArea, systemSize: state.systemSize,
-    duration: state.duration, speed: state.speed, systemLoss: state.systemLoss, tariff: state.tariff, carbon: state.carbon, household: state.household
-  };
-  Object.entries(values).forEach(([id, value]) => { const element = $(`#${id}`); if (element) element.value = value; });
-  $('#temperatureValue').textContent = `${state.temperature}°C`;
-  $('#windValue').textContent = Number(state.wind).toFixed(1);
-  $('#humidityValue').textContent = `${state.humidity}%`;
-  $('#altitudeValue').textContent = `${formatNumber(state.altitude)} m`;
-  $('#tiltValue').textContent = `${state.tilt}°`;
-  $('#systemLossValue').textContent = `${state.systemLoss}%`;
-  $('#panelCoverageValue').textContent = `${state.panelCoverage}%`;
-  $('#customLocation').classList.toggle('hidden', state.location !== 'custom');
-  $('#specificDateWrap').classList.toggle('hidden', state.season !== 'specific');
-  $('#customAzimuth').classList.toggle('hidden', state.azimuth !== 'custom');
-  $('#trackingNote').textContent = TRACKING_MODES[state.trackingMode || 'fixed']?.note || '';
-  const cspMode = state.deployment === 'csp';
-  ['panelCount', 'panelCoverage', 'trackingMode'].forEach((id) => { const element = $(`#${id}`); if (element) { element.disabled = cspMode; element.closest('.field-wrap, .field-grid')?.classList.toggle('csp-disabled', cspMode); } });
+function renderLayers() {
+  $('#layerToggles').innerHTML = LAYERS.map((layer) => `<label class="toggle-row"><span class="toggle-dot ${layer.tone}"></span><span>${layer.label}</span><input type="checkbox" data-layer="${layer.id}" ${state.layers[layer.id] ? 'checked' : ''}/><i aria-hidden="true"></i></label>`).join('');
+  $('#layerToggles').querySelectorAll('[data-layer]').forEach((input) => input.addEventListener('change', () => { state.layers[input.dataset.layer] = input.checked; setLayerVisibility(input.dataset.layer, input.checked); }));
 }
 
-function renderTechnologyOptions() {
-  $('#technologyOptions').innerHTML = Object.values(TECHNOLOGIES).map((tech) => `
-    <button class="option-card${state.technology === tech.id ? ' active' : ''}${state.deployment === 'csp' ? ' disabled' : ''}" type="button" data-tech="${tech.id}" aria-pressed="${state.technology === tech.id}" ${state.deployment === 'csp' ? 'disabled' : ''}>
-      <span class="radio" aria-hidden="true"></span><span><strong>${tech.name}</strong><small>${tech.initialLabel}</small></span>
-    </button>`).join('');
-  $('#technologyNote').textContent = state.deployment === 'csp' ? 'PV technology is inactive: CSP uses mirror optics, a receiver, and thermal storage.' : TECHNOLOGIES[state.technology].note;
-  $('#technologyOptions').querySelectorAll('[data-tech]').forEach((button) => button.addEventListener('click', () => {
-    state.technology = button.dataset.tech;
-    if (!state.selectedTechs.includes(state.technology)) state.selectedTechs = [...state.selectedTechs, state.technology].slice(-4);
-    saveSettings(state);
-    render();
-  }));
+function renderParts() {
+  $('#partList').innerHTML = PARTS.map((part) => `<button class="part-row ${state.selected === part.id ? 'active' : ''}" type="button" data-part="${part.id}"><span class="part-id">${part.badge}</span><span><strong>${part.label}</strong><small>${part.meta}</small></span><span class="part-arrow">↗</span></button>`).join('');
+  $('#partList').querySelectorAll('[data-part]').forEach((button) => button.addEventListener('click', () => selectPart(button.dataset.part)));
 }
 
-function renderComparisonOptions() {
-  $('#comparisonOptions').innerHTML = Object.values(TECHNOLOGIES).map((tech) => `
-    <label class="check-row${state.deployment === 'csp' ? ' disabled' : ''}"><input type="checkbox" data-compare="${tech.id}" ${state.selectedTechs.includes(tech.id) ? 'checked' : ''} ${state.deployment === 'csp' ? 'disabled' : ''} /><span>${tech.short}</span><span class="swatch" style="background:${tech.color}"></span></label>`).join('');
-  $('#compareCount').textContent = state.deployment === 'csp' ? 'CSP mode' : `${state.selectedTechs.length} / 4`;
-  $('#comparisonOptions').querySelectorAll('[data-compare]').forEach((input) => input.addEventListener('change', () => {
-    const id = input.dataset.compare;
-    if (input.checked && !state.selectedTechs.includes(id)) {
-      if (state.selectedTechs.length >= 4) { input.checked = false; showToast('Comparison mode supports up to four technologies.'); return; }
-      state.selectedTechs = [...state.selectedTechs, id];
-    } else if (!input.checked) {
-      if (state.selectedTechs.length === 1) { input.checked = true; showToast('Keep at least one technology selected for comparison.'); return; }
-      state.selectedTechs = state.selectedTechs.filter((item) => item !== id);
-    }
-    saveSettings(state);
-    render();
-  }));
+function renderInspector() {
+  const view = currentView();
+  const part = selectedPart();
+  const detail = part || { badge: '00', label: view.label, note: view.note, dims: view.dims, id: 'assembly' };
+  $('#activeViewLabel').textContent = view.label.toUpperCase();
+  $('#stageDimensions').textContent = view.dims[0] + ' / ' + view.dims[1];
+  $('#sceneModeReadout').textContent = `${view.label.toUpperCase()} / ${Object.values(state.layers).filter(Boolean).length} LAYERS`;
+  $('#inspectorCode').textContent = part ? part.badge : view.code;
+  $('#inspectorTitle').textContent = part ? part.label : view.label;
+  $('#partBadge').textContent = detail.badge;
+  $('#inspectorNote').textContent = part ? part.note : view.note;
+  $('#miniDims').innerHTML = detail.dims.map((dim) => `<span>${dim}</span>`).join('');
+  $('#coordinateReadout').textContent = part ? `${part.label.toUpperCase()} / SERVICE ENVELOPE` : 'ORIGIN / BASE CENTRE';
 }
 
-function renderDeploymentOptions() {
-  const target = $('#deploymentOptions');
-  if (state.deployment === 'agri') {
-    target.innerHTML = `<div class="conditional-panel"><strong>LAND-SHARING MODE</strong><p>Elevated modules trade crop shade for land-use efficiency. More coverage slightly lowers array output but can increase combined land productivity.</p><label class="field-label" for="coverage">Panel coverage</label><select id="coverage" class="select-control"><option value="0.25">25% coverage</option><option value="0.4">40% coverage</option><option value="0.55">55% coverage</option><option value="0.7">70% coverage</option></select></div>`;
-    $('#coverage').value = state.coverage;
-    $('#coverage').addEventListener('change', (event) => { state.coverage = Number(event.target.value); saveSettings(state); render(); });
-  } else if (state.deployment === 'floating') {
-    target.innerHTML = `<div class="conditional-panel"><strong>WATER-BODY CONTEXT</strong><p>Floating arrays get a small cooling benefit in hot weather, with higher installation and maintenance cost.</p><label class="field-label" for="waterType">Water-body type</label><select id="waterType" class="select-control"><option value="pond">Pond</option><option value="reservoir">Reservoir</option><option value="coastal">Coastal</option></select></div>`;
-    $('#waterType').value = state.waterType;
-    $('#waterType').addEventListener('change', (event) => { state.waterType = event.target.value; saveSettings(state); render(); });
-  } else if (state.deployment === 'csp') {
-    target.innerHTML = `<div class="conditional-panel csp-panel"><strong>CSP THERMAL SYSTEM / PV CONTROLS OFF</strong><p>CSP uses mirrors, a receiver, and a thermal power block—not photovoltaic panels. Panel count, panel coverage, and PV technology cards are disabled while this mode is active.</p><label class="field-label" for="cspArrangement">Mirror arrangement</label><select id="cspArrangement" class="select-control">${Object.values(CSP_ARRANGEMENTS).map((item) => `<option value="${item.id}">${item.name}</option>`).join('')}</select><p id="cspArrangementNote" class="conditional-subnote"></p><label class="field-label" for="storage">Thermal storage</label><select id="storage" class="select-control"><option value="0">None</option><option value="4">4 hours</option><option value="8">8 hours</option></select></div>`;
-    $('#cspArrangement').value = state.cspArrangement || 'tower';
-    $('#cspArrangementNote').textContent = CSP_ARRANGEMENTS[state.cspArrangement || 'tower'].note;
-    $('#cspArrangement').addEventListener('change', (event) => { state.cspArrangement = event.target.value; saveSettings(state); render(); });
-    $('#storage').value = state.storage;
-    $('#storage').addEventListener('change', (event) => { state.storage = Number(event.target.value); saveSettings(state); render(); });
-  } else {
-    target.innerHTML = `<div class="conditional-panel"><strong>BASELINE PV</strong><p>Fixed tilt with standard mounting. Use this case as a reference for the same technology under the current environment.</p></div>`;
-  }
+function selectView(viewId) {
+  if (!VIEW_PRESETS.some((view) => view.id === viewId)) return;
+  state.view = viewId;
+  if (viewId !== 'assembly') state.selected = 'assembly';
+  renderViews(); renderParts(); renderInspector(); setSceneView(viewId); setSelectedPart(state.selected);
 }
 
-function bindStaticEvents() {
-  const bindings = [
-    ['location', 'location', String], ['season', 'season', String], ['date', 'date', String], ['latitude', 'latitude', Number], ['longitude', 'longitude', Number],
-    ['weather', 'weather', String], ['temperature', 'temperature', Number], ['wind', 'wind', Number], ['humidity', 'humidity', Number], ['soiling', 'soiling', String],
-    ['altitude', 'altitude', Number], ['tilt', 'tilt', Number], ['azimuth', 'azimuth', String], ['azimuthAngle', 'azimuthAngle', Number], ['trackingMode', 'trackingMode', String], ['surface', 'surface', String], ['panelCoverage', 'panelCoverage', Number], ['panelCount', 'panelCount', Number], ['fieldArea', 'fieldArea', Number],
-    ['duration', 'duration', String], ['speed', 'speed', String], ['systemLoss', 'systemLoss', Number], ['tariff', 'tariff', Number], ['carbon', 'carbon', Number], ['household', 'household', Number]
-  ];
-  bindings.forEach(([id, key, cast]) => {
-    const element = $(`#${id}`);
-    const eventName = element.type === 'range' || element.type === 'number' ? 'input' : 'change';
-    element.addEventListener(eventName, (event) => {
-      state[key] = cast(event.target.value);
-      if (id === 'panelCount') state.systemSize = Math.max(1, state.panelCount * 0.4);
-      if (id === 'location') { const loc = LOCATIONS[state.location]; state.latitude = loc.lat; state.longitude = loc.lon; state.tilt = Math.round(Math.min(45, Math.max(10, Math.abs(loc.lat) * .76))); refreshStaticInputs(); }
-      if (id === 'season') refreshStaticInputs();
-      updateRangeOutputs();
-      saveSettings(state);
-      render();
-    });
+function selectPart(partId) {
+  if (!PARTS.some((part) => part.id === partId)) return;
+  state.selected = partId;
+  renderParts(); renderInspector(); setSelectedPart(partId);
+}
+
+function bindActions() {
+  $('#themeToggle').addEventListener('click', () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; applyTheme(); });
+  $('#zoomIn').addEventListener('click', () => zoomScene3D(1));
+  $('#zoomOut').addEventListener('click', () => zoomScene3D(-1));
+  $('#resetCamera').addEventListener('click', () => resetScene3D());
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { state.selected = 'assembly'; renderParts(); renderInspector(); setSelectedPart('assembly'); }
+    if (event.key >= '1' && event.key <= '7') selectView(VIEW_PRESETS[Number(event.key) - 1].id);
   });
-  $('#deployment').addEventListener('change', (event) => { state.deployment = event.target.value; saveSettings(state); render(); });
-  $('#resetBtn').addEventListener('click', () => { Object.assign(state, DEFAULT_SETTINGS, { selectedTechs: [...DEFAULT_SETTINGS.selectedTechs] }); simulation.elapsedHours = 0; simulation.running = false; saveSettings(state); render(); showToast('Defaults restored.'); });
-  $('#simulateBtn').addEventListener('click', toggleSimulation);
-  $('#stageSimulateBtn').addEventListener('click', toggleSimulation);
-  $('#openControlsBtn').addEventListener('click', () => toggleDrawer('controls'));
-  $('#openDashboardBtn').addEventListener('click', () => toggleDrawer('dashboard'));
-  $('#themeToggleBtn').addEventListener('click', () => { applyTheme(themeState.mode === 'dark' ? 'light' : 'dark'); showToast(`${themeState.mode === 'dark' ? 'Dark theme' : 'Light theme'} enabled.`); });
-  $('#closeControlsBtn').addEventListener('click', () => toggleDrawer('controls', false));
-  $('#closeDashboardBtn').addEventListener('click', () => toggleDrawer('dashboard', false));
-  $('#drawerBackdrop').addEventListener('click', () => closeDrawers());
-  $('#receiptCloseBtn').addEventListener('click', () => closeReceipt());
-  $('#receiptModal').addEventListener('click', (event) => { if (event.target.id === 'receiptModal') closeReceipt(); });
-  $('#exportBtn').addEventListener('click', exportCsv);
-  $('#helpBtn').addEventListener('click', () => $('#assumptions').scrollIntoView({ behavior: 'smooth', block: 'start' }));
-  document.querySelectorAll('[data-preset]').forEach((button) => button.addEventListener('click', () => applyPreset(button.dataset.preset)));
-  document.addEventListener('keydown', (event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') toggleSimulation(); if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); toggleDrawer('controls'); } if (event.key === 'Escape') { closeDrawers(); closeReceipt(); } });
 }
 
-function updateRangeOutputs() {
-  $('#temperatureValue').textContent = `${state.temperature}°C`;
-  $('#windValue').textContent = Number(state.wind).toFixed(1);
-  $('#humidityValue').textContent = `${state.humidity}%`;
-  $('#altitudeValue').textContent = `${formatNumber(state.altitude)} m`;
-  $('#tiltValue').textContent = `${state.tilt}°`;
-  $('#systemLossValue').textContent = `${state.systemLoss}%`;
-  $('#panelCoverageValue').textContent = `${state.panelCoverage}%`;
+function init() {
+  applyTheme(); renderViews(); renderLayers(); renderParts(); renderInspector(); bindActions();
+  initScene3D($('#sceneCanvas'), { onReady: () => { Object.entries(state.layers).forEach(([id, visible]) => setLayerVisibility(id, visible)); setSceneView(state.view); } });
 }
 
-function toggleDrawer(target, force) {
-  const drawer = target === 'controls' ? $('.control-rail') : $('.main-canvas');
-  const other = target === 'controls' ? $('.main-canvas') : $('.control-rail');
-  const next = typeof force === 'boolean' ? force : !drawer.classList.contains('is-open');
-  drawer.classList.toggle('is-open', next);
-  if (next) other.classList.remove('is-open');
-  const openTarget = next ? target : (other.classList.contains('is-open') ? (target === 'controls' ? 'dashboard' : 'controls') : null);
-  $('.control-rail').setAttribute('aria-hidden', String(!$('.control-rail').classList.contains('is-open')));
-  $('.main-canvas').setAttribute('aria-hidden', String(!$('.main-canvas').classList.contains('is-open')));
-  $('#openControlsBtn').setAttribute('aria-expanded', String(openTarget === 'controls'));
-  $('#openDashboardBtn').setAttribute('aria-expanded', String(openTarget === 'dashboard'));
-  document.body.classList.toggle('drawer-open', Boolean(openTarget));
-}
-
-function closeDrawers() {
-  $('.control-rail').classList.remove('is-open');
-  $('.main-canvas').classList.remove('is-open');
-  $('.control-rail').setAttribute('aria-hidden', 'true');
-  $('.main-canvas').setAttribute('aria-hidden', 'true');
-  $('#openControlsBtn').setAttribute('aria-expanded', 'false');
-  $('#openDashboardBtn').setAttribute('aria-expanded', 'false');
-  document.body.classList.remove('drawer-open');
-}
-
-function renderScene() {
-  updateScene();
-}
-
-function cumulativeEnergyAtElapsed() {
-  if (!currentResult) return 0;
-  const hours = Math.max(0, simulation.elapsedHours);
-  const fullDays = Math.floor(hours / 24);
-  const partialHours = hours % 24;
-  const partial = currentResult.powerCurve.slice(0, Math.floor(partialHours)).reduce((sum, point) => sum + point.power, 0);
-  const next = currentResult.powerCurve[Math.min(23, Math.floor(partialHours))];
-  return fullDays * currentResult.dailyEnergy + partial + (next ? next.power * (partialHours % 1) : 0);
-}
-
-function energyMetaphor(kwh) {
-  const evKm = kwh * 6;
-  if (evKm >= 400750) return `EVs around Earth ${formatNumber(evKm / 400750, 1)}×`;
-  if (evKm >= 1000) return `EV travel ${formatNumber(evKm / 1000, 1)}k km`;
-  return `EV travel ${formatNumber(evKm, 0)} km`;
-}
-
-function updateScene() {
-  if (!currentResult) return;
-  updateScene3D(state, currentResult, simulation.elapsedHours);
-  const horizonHours = DURATIONS[state.duration].days * 24;
-  const progress = Math.min(1, simulation.elapsedHours / horizonHours);
-  const hour = simulation.elapsedHours === 0 && !simulation.running ? 10 : simulation.elapsedHours % 24;
-  const roundedHour = Math.floor(hour);
-  const minutes = Math.floor((hour - roundedHour) * 60);
-  $('#sceneClock').textContent = `${String(roundedHour).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
-  $('#sceneStatus').textContent = simulation.running ? 'MODEL RUNNING' : progress >= 1 ? 'HORIZON COMPLETE' : 'MODEL READY';
-  const surface = currentResult.deployment.surface || state.surface || 'flat';
-  const sceneMode = currentResult.deploymentId === 'csp' ? `${CSP_ARRANGEMENTS[state.cspArrangement || 'tower'].short} · ${state.storage}h storage` : `${surface} · ${formatNumber(state.panelCount)} panels`;
-  $('#sceneConfig').textContent = currentResult.deploymentId === 'csp' ? `${sceneMode} · mirrors only` : `${currentResult.technology.short} · ${sceneMode}`;
-  $('#sceneReadout').textContent = currentResult.deploymentId === 'csp' ? 'CSP thermal system' : currentResult.technology.short;
-  $('#sceneLocation').textContent = currentResult.deploymentId === 'csp' ? `${state.cspArrangement || 'tower'} arrangement · DNI receiver model` : `${surface} · ${formatNumber(currentResult.coverageArea)} m² active coverage`;
-  const cumulative = cumulativeEnergyAtElapsed();
-  $('#sceneEnergy').textContent = formatEnergy(cumulative);
-  $('#sceneMetaphor').textContent = energyMetaphor(cumulative);
-  $('#zoomResetBtn').textContent = `${getSceneZoom()}%`;
-}
-
-function setupSceneInteractions() {
-  if (!$('#sceneCanvas')) return;
-  initScene3D($('#sceneCanvas'));
-  $('#zoomInBtn').addEventListener('click', () => { zoomScene3D(1); updateScene(); });
-  $('#zoomOutBtn').addEventListener('click', () => { zoomScene3D(-1); updateScene(); });
-  $('#zoomResetBtn').addEventListener('click', () => { resetScene3D(); updateScene(); });
-}
-
-function energyParts(kwh) {
-  if (kwh >= 1000000) return { value: formatNumber(kwh / 1000000, 2), unit: 'GWh' };
-  if (kwh >= 1000) return { value: formatNumber(kwh / 1000, 1), unit: 'MWh' };
-  return { value: formatNumber(kwh, 0), unit: 'kWh' };
-}
-
-function metric(label, value, unit, tone = '') { return `<div class="metric-card ${tone}"><span class="metric-label">${label}</span><strong class="metric-value">${value}</strong><span class="metric-unit">${unit}</span></div>`; }
-function receiptMetric(label, value, unit, tone = '') { return `<div class="metric-card receipt-metric ${tone}"><div class="metric-heading"><span class="metric-label">${label}</span><button class="printer-button" id="openReceiptBtn" type="button" aria-label="Print cost receipt" title="Print cost receipt"><span aria-hidden="true">⎙</span></button></div><strong class="metric-value">${value}</strong><span class="metric-unit">${unit}</span></div>`; }
-
-function renderMetrics(result) {
-  const lifetime = energyParts(result.lifetimeEnergy);
-  const annual = energyParts(result.averageAnnual);
-  const payback = result.payback > 30 ? '>30' : formatNumber(result.payback, 1);
-  $('#metrics').innerHTML = [
-    metric('Lifetime energy', lifetime.value, lifetime.unit, 'accent'),
-    metric('Average annual energy', annual.value, `${annual.unit} / year`),
-    metric('Final efficiency', formatNumber(result.finalEfficiency * 100, 1), '%', 'cyan'),
-    receiptMetric('Total system cost', formatMoney(result.totalCost), 'USD incl. O&M · print breakdown', 'accent'),
-    metric('Cost per watt', formatMoney(result.costPerW, 2), 'USD / W'),
-    metric('LCOE', formatMoney(result.lcoe, 3), 'USD / kWh', 'cyan'),
-    metric('Simple payback', payback, 'years', result.payback <= 10 ? 'good' : ''),
-    metric('Capacity factor', formatNumber(result.capacityFactor * 100, 1), '% of nameplate', 'good')
-  ].join('');
-  $('#openReceiptBtn').addEventListener('click', openReceipt);
-  $('#modelTag').textContent = `${result.technology.short.toUpperCase()} · ${result.deployment.short.toUpperCase()}`;
-}
-
-function openReceipt() {
-  if (!currentResult) return;
-  const manufacturing = currentResult.manufacturingCost ?? currentResult.upfrontCost;
-  const installation = currentResult.installationCost ?? 0;
-  const lines = [
-    ['Module / mirror manufacturing', formatMoney(manufacturing)],
-    ['Site installation + BOS', formatMoney(installation)],
-    ['Lifetime maintenance', formatMoney(currentResult.lifetimeOpex)],
-    ['Tracker energy use', `${formatNumber(currentResult.trackingEnergyLifetime || 0)} kWh · ${formatMoney(currentResult.trackingEnergyCost || 0)}`],
-    ['Energy value / year', formatMoney(currentResult.averageAnnual * state.tariff)]
-  ];
-  $('#receiptMeta').innerHTML = `<span>${currentResult.technology.short} · ${currentResult.deployment.short}</span><span>${state.systemSize} kW · ${currentResult.location.name}</span>`;
-  $('#receiptLines').innerHTML = lines.map(([label, value]) => `<div class="receipt-line"><span>${label}</span><strong>${value}</strong></div>`).join('');
-  $('#receiptTotal').textContent = formatMoney(currentResult.totalCost, 0);
-  $('#receiptLcoe').textContent = `LCOE ${formatMoney(currentResult.lcoe, 3)} / kWh · payback ${currentResult.payback > 30 ? '>30' : formatNumber(currentResult.payback, 1)} yr`;
-  $('#receiptModal').classList.remove('is-printing', 'is-visible');
-  requestAnimationFrame(() => $('#receiptModal').classList.add('is-printing', 'is-visible'));
-  $('#receiptModal').setAttribute('aria-hidden', 'false');
-  closeDrawers();
-}
-
-function closeReceipt() {
-  $('#receiptModal').classList.remove('is-visible', 'is-printing');
-  $('#receiptModal').setAttribute('aria-hidden', 'true');
-}
-
-function renderCharts(result, comparisons) {
-  const peak = formatPower(result.peakPower);
-  $('#powerPeak').textContent = `PEAK ${peak.value} ${peak.unit}`;
-  const powerSeries = result.powerCurve.map((point) => ({ label: `${String(point.hour).padStart(2, '0')}:00`, value: point.power }));
-  const solarSeries = result.powerCurve.map((point) => ({ label: `${String(point.hour).padStart(2, '0')}:00`, value: result.peakPower * (point.irradiance / Math.max(result.peakIrradiance, 1)) * .92 }));
-  renderLineChart($('#powerChart'), [{ values: powerSeries, color: result.technology.color, width: 3 }, { values: solarSeries, color: '#63d6df', width: 1.4 }], { height: 250, min: 0, formatValue: (value) => value >= 1000 ? `${Math.round(value / 1000)}M` : `${Math.round(value)}`, label: 'Power output over a representative day' });
-  renderLineChart($('#energyChart'), [{ values: result.cumulativeCurve.map((point) => ({ label: point.label, value: point.value })), color: '#f6b73c' }], { height: 190, min: 0, formatValue: (value) => formatEnergy(value).replace(' ', '') });
-  renderLineChart($('#efficiencyChart'), [{ values: result.efficiencyCurve, color: '#63d6df' }], { height: 190, min: 0, max: Math.max(35, result.technology.initialEfficiency * 100 + 2), formatValue: (value) => `${Math.round(value)}%` });
-  renderLineChart($('#degradationChart'), [{ values: result.degradationCurve, color: '#b49cff' }], { height: 190, min: Math.max(0, Math.min(...result.degradationCurve.map((point) => point.value)) - 3), max: 102, formatValue: (value) => `${Math.round(value)}%` });
-  $('#energyBadge').textContent = `${result.duration.name.toUpperCase()} / CAP ${result.technology.lifetime} YR`;
-  $('#energyFoot').textContent = formatEnergy(result.lifetimeEnergy);
-  $('#efficiencyFoot').textContent = `${formatNumber(result.finalEfficiency * 100, 1)}% final`;
-  $('#degradationFoot').textContent = `${formatNumber((1 - result.finalDegradation) * 100, 1)}% lost`;
-  $('#powerChartMeta').textContent = `${result.location.name} · ${result.weather.name} · representative hour`; 
-
-  const rows = comparisons.map((item) => ({ label: item.technology.short, value: item.lcoe, color: item.technology.color, display: formatMoney(item.lcoe, 3) }));
-  renderComparisonBars($('#comparisonChart'), rows, { label: 'LCOE comparison' });
-}
-
-function renderComparison(comparisons) {
-  $('#comparisonBadge').textContent = `${comparisons.length} SYSTEM${comparisons.length === 1 ? '' : 'S'}`;
-  $('#comparisonTable').innerHTML = `<div class="compare-row header"><span>Technology</span><span>Lifetime</span><span>LCOE</span><span>Degradation</span></div>${comparisons.map((item) => `<div class="compare-row"><strong class="tech-name"><i class="swatch" style="background:${item.technology.color}"></i>${item.technology.short}</strong><span>${formatEnergy(item.lifetimeEnergy)}</span><span>${formatMoney(item.lcoe, 3)}</span><span>${formatNumber((1 - item.finalDegradation) * 100, 1)}%</span></div>`).join('')}`;
-}
-
-function renderEconomics(result) {
-  renderDonut($('#costDonut'), result.upfrontCost, result.lifetimeOpex);
-  $('#costDonutValue').textContent = formatMoney(result.upfrontCost + result.lifetimeOpex, 0);
-  $('#costList').innerHTML = `<div class="cost-line"><span>Manufacturing / equipment</span><strong>${formatMoney(result.manufacturingCost)}</strong></div><div class="cost-line"><span>Installation + BOS</span><strong>${formatMoney(result.installationCost)}</strong></div><div class="cost-line"><span>Annual maintenance</span><strong>${formatMoney(result.annualOpex)}/yr</strong></div><div class="cost-line"><span>Lifetime maintenance</span><strong>${formatMoney(result.lifetimeOpex)}</strong></div><div class="cost-line"><span>Tracker energy use</span><strong>${formatNumber(result.trackingEnergyAnnual || 0)} kWh/yr</strong></div><div class="cost-line"><span>Value at ${formatMoney(state.tariff, 2)}/kWh</span><strong>${formatMoney(result.averageAnnual * state.tariff)}/yr</strong></div>`;
-  $('#lcoeValue').textContent = formatMoney(result.lcoe, 3);
-  $('#co2Value').textContent = `${formatNumber(result.co2 / 1000, 1)} t`;
-  $('#householdValue').textContent = formatNumber(result.households, 1);
-  $('#landValue').textContent = `${formatNumber(result.landUse, 2)}×`;
-  $('#landUnit').textContent = result.deploymentId === 'agri' ? `${Math.round(state.coverage * 100)}% coverage / shared land` : result.deploymentId === 'floating' ? 'water surface index' : result.deploymentId === 'csp' ? 'land intensity index' : 'relative index';
-  $('#designNote').textContent = result.contextNote;
-}
-
-function updateLiveTelemetry() {
-  if (!currentResult) return;
-  const horizonHours = DURATIONS[state.duration].days * 24;
-  const progress = Math.min(1, simulation.elapsedHours / horizonHours);
-  const currentHour = Math.min(23, Math.floor(simulation.elapsedHours % 24));
-  const point = currentResult.powerCurve[currentHour] || currentResult.powerCurve[0];
-  const power = formatPower(point.power);
-  $('#livePower').textContent = power.value;
-  $('#livePowerUnit').textContent = power.unit;
-  $('#liveIrradiance').textContent = formatNumber(point.irradiance);
-  $('#livePanelTemp').textContent = formatNumber(point.panelTemp, 1);
-  $('#progressBar').style.width = `${progress * 100}%`;
-  $('#progressLabel').textContent = `${Math.round(progress * 100)}%`;
-  const status = simulation.running ? `RUNNING · T+${formatNumber(simulation.elapsedHours, 1)} H` : progress >= 1 ? 'HORIZON COMPLETE' : 'READY TO RUN';
-  $('#telemetryStatus').textContent = status;
-  $('#modelStatus').textContent = simulation.running ? 'SIMULATION ACTIVE' : progress >= 1 ? 'HORIZON COMPLETE' : 'MODEL READY';
-  updateScene();
-}
-
-function render() {
-  currentResult = calculateSimulation(state, state.technology);
-  comparisonResults = calculateComparison(state, state.selectedTechs);
-  refreshStaticInputs();
-  renderTechnologyOptions();
-  renderComparisonOptions();
-  renderDeploymentOptions();
-  renderMetrics(currentResult);
-  renderCharts(currentResult, comparisonResults);
-  renderComparison(comparisonResults);
-  renderEconomics(currentResult);
-  $('#formulaRegistry').innerHTML = FORMULAS.map(([name, formula]) => `<div class="formula-row"><strong>${name}</strong><span>${formula}</span></div>`).join('');
-  updateRangeOutputs();
-  renderScene();
-  updateLiveTelemetry();
-}
-
-function tick(timestamp) {
-  if (!simulation.running) return;
-  if (!simulation.lastFrame) simulation.lastFrame = timestamp;
-  const delta = Math.min(.5, (timestamp - simulation.lastFrame) / 1000);
-  simulation.lastFrame = timestamp;
-  simulation.elapsedHours += SPEEDS[state.speed].hoursPerSecond * delta;
-  const horizonHours = DURATIONS[state.duration].days * 24;
-  if (simulation.elapsedHours >= horizonHours) {
-    simulation.elapsedHours = horizonHours;
-    simulation.running = false;
-    $('#simulateLabel').textContent = 'Run again';
-    $('#simulateBtn').querySelector('.action-icon').textContent = '↻';
-    $('#stageSimulateLabel').textContent = 'Run again';
-    $('#stageSimulateIcon').textContent = '↻';
-    showToast('Simulation horizon complete. Results are ready to export.');
-  }
-  updateLiveTelemetry();
-  simulation.raf = requestAnimationFrame(tick);
-}
-
-function toggleSimulation() {
-  if (simulation.running) {
-    simulation.running = false;
-    $('#simulateLabel').textContent = 'Resume simulation';
-    $('#simulateBtn').querySelector('.action-icon').textContent = '▶';
-    $('#stageSimulateLabel').textContent = 'Resume model';
-    $('#stageSimulateIcon').textContent = '▶';
-    updateLiveTelemetry();
-    return;
-  }
-  if (simulation.elapsedHours >= DURATIONS[state.duration].days * 24) simulation.elapsedHours = 0;
-  simulation.running = true;
-  simulation.lastFrame = 0;
-  $('#simulateLabel').textContent = 'Pause simulation';
-  $('#simulateBtn').querySelector('.action-icon').textContent = 'Ⅱ';
-  $('#stageSimulateLabel').textContent = 'Pause model';
-  $('#stageSimulateIcon').textContent = 'Ⅱ';
-  simulation.raf = requestAnimationFrame(tick);
-}
-
-function applyPreset(id) {
-  Object.assign(state, getPreset(id));
-  simulation.elapsedHours = 0;
-  simulation.running = false;
-  saveSettings(state);
-  render();
-  showToast(`${id === 'hk' ? 'Hong Kong rooftop' : id === 'dubai' ? 'Dubai desert CSP' : id === 'floating' ? 'Floating solar in Singapore' : 'Agrivoltaics in rural China'} preset loaded.`);
-}
-
-function exportCsv() {
-  const rows = [
-    ['SolarSim Lab educational estimate'],
-    ['Parameter', 'Value'],
-    ['Technology', currentResult.technology.name], ['Deployment', currentResult.deployment.name], ['CSP mirror arrangement', state.deployment === 'csp' ? CSP_ARRANGEMENTS[state.cspArrangement || 'tower'].name : 'n/a'], ['Thermal storage (hours)', state.deployment === 'csp' ? state.storage : 'n/a'], ['Surface', state.surface], ['Panel count', state.deployment === 'csp' ? 'n/a — CSP uses mirrors' : state.panelCount], ['Panel coverage (%)', state.deployment === 'csp' ? 'n/a — CSP uses mirror field' : state.panelCoverage], ['Available field area (m²)', state.fieldArea], ['Location', currentResult.location.name], ['Weather', currentResult.weather.name], ['System size (kW)', state.systemSize], ['Horizon', currentResult.duration.name],
-    [], ['Metric', 'Value'], ['Generated energy at current simulation time (kWh)', Math.round(cumulativeEnergyAtElapsed())], ['Power metaphor', energyMetaphor(cumulativeEnergyAtElapsed())], ['Lifetime energy (kWh)', Math.round(currentResult.lifetimeEnergy)], ['Average annual energy (kWh)', Math.round(currentResult.averageAnnual)], ['Final efficiency (%)', (currentResult.finalEfficiency * 100).toFixed(2)], ['Total system cost incl. O&M (USD)', Math.round(currentResult.totalCost)], ['Upfront system cost (USD)', Math.round(currentResult.upfrontCost)], ['Lifetime O&M (USD)', Math.round(currentResult.lifetimeOpex)], ['Cost per watt (USD/W)', currentResult.costPerW.toFixed(3)], ['LCOE (USD/kWh)', currentResult.lcoe.toFixed(4)], ['Simple payback (years)', currentResult.payback.toFixed(2)], ['Capacity factor (%)', (currentResult.capacityFactor * 100).toFixed(2)], ['CO2 avoided (kg)', Math.round(currentResult.co2)], ['Equivalent households', currentResult.households.toFixed(2)],
-    [], ['Comparison technology', 'Lifetime energy (kWh)', 'LCOE (USD/kWh)', 'Final degradation loss (%)'],
-    ...comparisonResults.map((item) => [item.technology.name, Math.round(item.lifetimeEnergy), item.lcoe.toFixed(4), ((1 - item.finalDegradation) * 100).toFixed(2)])
-  ];
-  const csv = rows.map((row) => row.map((value) => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a'); link.href = url; link.download = 'solarsim-summary.csv'; link.click(); URL.revokeObjectURL(url);
-  showToast('CSV summary downloaded.');
-}
-
-function showToast(message) {
-  const toast = $('#toast'); toast.textContent = message; toast.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
-}
-
-applyTheme();
-initializeControls();
-setupSceneInteractions();
-render();
+init();

@@ -1,277 +1,168 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-let canvas;
-let renderer;
-let scene;
-let camera;
-let controls;
-let world;
-let sun;
-let sunLight;
-let activeMode = '';
-let currentSettings;
-let currentResult;
-let resizeObserver;
-let isInteracting = false;
-let sceneDirty = false;
-let renderScheduled = false;
-let renderTick = null;
-const gltfLoader = new GLTFLoader();
-const assetTemplates = {};
-const clock = new THREE.Clock();
-
-const COLORS = {
-  graphite: 0x101923,
-  steel: 0x6d7d8a,
-  steelDark: 0x293642,
-  mirror: 0xb9c8c5,
-  mirrorBright: 0xeaf2e6,
-  pv: 0x102b48,
-  pvAlt: 0x163d5e,
-  cyan: 0x63d6df,
-  amber: 0xf6b73c,
-  green: 0x71d39d,
-  ground: 0x0b201c,
-  water: 0x0d4050
-};
-
-const mat = (color, roughness = .45, metalness = .15, emissive = 0, emissiveIntensity = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness, emissive, emissiveIntensity });
+let canvas; let renderer; let scene; let camera; let controls; let root; let selectionBox; let resizeObserver; let currentView = 'assembly'; let selectedPart = 'assembly'; let currentLayers = {};
+const groups = {};
+const sceneScale = 0.025;
+const COLORS = { ink: 0x253535, acrylic: 0x9fc5c4, acrylicEdge: 0x5e8e8c, tpu: 0x4d9ab3, silicone: 0x95b7a0, frame: 0xb9782a, valve: 0xa95c46, metal: 0x6a7776, relay: 0x38454a, electronics: 0x8470a2, power12: 0xa95c46, led5: 0x8a78a5, usb: 0x253535, white: 0xf2eadb, dark: 0x1f2c2f };
 const materials = {
-  frame: mat(COLORS.steelDark, .28, .78), steel: mat(COLORS.steel, .32, .82), mirror: mat(COLORS.mirror, .12, .88), mirrorBright: mat(COLORS.mirrorBright, .08, .92),
-  cell: mat(COLORS.pv, .2, .36), cellAlt: mat(COLORS.pvAlt, .22, .4), cyan: mat(COLORS.cyan, .28, .35, COLORS.cyan, .12), ground: mat(COLORS.ground, .96, 0), water: mat(COLORS.water, .18, .1),
-  amber: mat(COLORS.amber, .25, .2, COLORS.amber, .8), black: mat(0x070b10, .62, .15), pipe: mat(0x5e6e74, .25, .75), hot: mat(0xff7548, .3, .25, 0xff321e, .55)
+  base: new THREE.MeshPhysicalMaterial({ color: COLORS.acrylic, transparent: true, opacity: .42, roughness: .28, metalness: .08, transmission: .08 }),
+  edge: new THREE.MeshStandardMaterial({ color: COLORS.acrylicEdge, roughness: .32, metalness: .38 }),
+  tpu: new THREE.MeshPhysicalMaterial({ color: COLORS.tpu, transparent: true, opacity: .42, roughness: .32, transmission: .16 }),
+  skin: new THREE.MeshPhysicalMaterial({ color: COLORS.silicone, transparent: true, opacity: .42, roughness: .54, transmission: .08 }),
+  frame: new THREE.MeshStandardMaterial({ color: COLORS.frame, roughness: .34, metalness: .26, emissive: COLORS.frame, emissiveIntensity: .08 }),
+  valve: new THREE.MeshStandardMaterial({ color: COLORS.valve, roughness: .42, metalness: .18 }),
+  hardware: new THREE.MeshStandardMaterial({ color: COLORS.metal, roughness: .32, metalness: .62 }),
+  black: new THREE.MeshStandardMaterial({ color: COLORS.dark, roughness: .48, metalness: .3 }),
+  relay: new THREE.MeshStandardMaterial({ color: COLORS.relay, roughness: .45, metalness: .12 }),
+  electronics: new THREE.MeshStandardMaterial({ color: COLORS.electronics, roughness: .4, metalness: .2 }),
+  power12: new THREE.MeshStandardMaterial({ color: COLORS.power12, roughness: .36, metalness: .1, emissive: COLORS.power12, emissiveIntensity: .1 }),
+  led5: new THREE.MeshStandardMaterial({ color: COLORS.led5, roughness: .3, metalness: .1, emissive: COLORS.led5, emissiveIntensity: .18 }),
+  white: new THREE.MeshStandardMaterial({ color: COLORS.white, roughness: .8, metalness: 0 }),
+  air: new THREE.MeshStandardMaterial({ color: COLORS.tpu, roughness: .28, metalness: .12, emissive: COLORS.tpu, emissiveIntensity: .14 }),
+  usb: new THREE.MeshStandardMaterial({ color: COLORS.usb, roughness: .55, metalness: .05 }),
 };
+const mm = (value) => value * sceneScale;
+const vec = (x, y, z) => new THREE.Vector3(mm(x), mm(y), mm(z));
+function mesh(geometry, material, name, layer, part) { const item = new THREE.Mesh(geometry, material); item.name = name; item.userData.layer = layer; item.userData.part = part; item.castShadow = true; item.receiveShadow = true; return item; }
+function box(parent, name, size, position, material, layer, part) { const item = mesh(new RoundedBoxGeometry(mm(size[0]), mm(size[1]), mm(size[2]), 3, mm(Math.min(3, Math.min(...size) * .12))), material, name, layer, part); item.position.copy(vec(...position)); parent.add(item); return item; }
+function cylinder(parent, name, radius, height, position, material, layer, part, rotation = null) { const item = mesh(new THREE.CylinderGeometry(mm(radius), mm(radius), mm(height), 20), material, name, layer, part); item.position.copy(vec(...position)); if (rotation) item.rotation.set(...rotation); parent.add(item); return item; }
+function tube(parent, name, points, radius, material, layer, part) { const curve = new THREE.CatmullRomCurve3(points.map((point) => vec(...point))); const item = mesh(new THREE.TubeGeometry(curve, Math.max(8, points.length * 6), mm(radius), 8, false), material, name, layer, part); parent.add(item); return item; }
+function createGroup(id) { const group = new THREE.Group(); group.name = id; group.userData.layer = id; groups[id] = group; root.add(group); return group; }
+function label(parent, text, position, color = 0xf2eadb, size = 8) { const dot = cylinder(parent, text, 1.6, .8, position, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: .35 }), 'hardware', 'label'); dot.scale.setScalar(mm(size)); return dot; }
+function addDimension(parent, position, color) { cylinder(parent, 'service marker', 3, 1, position, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: .25 }), 'hardware', 'marker'); }
 
-function mesh(geometry, material, name = '') { const object = new THREE.Mesh(geometry, material); object.name = name; object.castShadow = true; object.receiveShadow = true; return object; }
-function box(w, h, d, material, name) { return mesh(new THREE.BoxGeometry(w, h, d), material, name); }
-function cylinder(radius, height, material, segments = 18, name) { return mesh(new THREE.CylinderGeometry(radius, radius, height, segments), material, name); }
-function addBeam(parent, a, b, radius = .028, material = materials.steel) { const vector = new THREE.Vector3().subVectors(b, a); const beam = cylinder(radius, vector.length(), material, 10, 'structural beam'); beam.position.copy(a).add(b).multiplyScalar(.5); beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vector.normalize()); parent.add(beam); return beam; }
+function buildStructure() {
+  const g = createGroup('structure');
+  box(g, '400 x 400 x 5 mm acrylic chamber base', [400, 5, 400], [-50, 0, 0], materials.base, 'structure', 'base');
+  box(g, 'active area perimeter lip north', [316, 8, 8], [-50, 9, 154], materials.frame, 'structure', 'base');
+  box(g, 'active area perimeter lip south', [316, 8, 8], [-50, 9, -154], materials.frame, 'structure', 'base');
+  box(g, 'active area perimeter lip west', [8, 8, 300], [-204, 9, 0], materials.frame, 'structure', 'base');
+  box(g, 'active area perimeter lip east', [8, 8, 300], [104, 9, 0], materials.frame, 'structure', 'base');
+  // Mounting-hole markers and four corner datum points.
+  for (const [x, z] of [[-232, -182], [132, -182], [-232, 182], [132, 182]]) cylinder(g, 'M4 base mounting hole datum', 4, 5.4, [x, 0, z], materials.edge, 'structure', 'base');
+  for (const [x, z] of [[-204, -154], [104, -154], [-204, 154], [104, 154]]) addDimension(g, [x, 11, z], COLORS.frame);
+}
 
-function makePVModule(kind = 'solar') {
-  const imported = assetTemplates[kind] || assetTemplates.pv;
-  if (imported) {
-    const group = imported.clone(true);
-    group.name = `${kind} imported detailed GLB module`;
-    const bounds = new THREE.Box3().setFromObject(group);
-    const size = bounds.getSize(new THREE.Vector3());
-    const factor = 4.4 / Math.max(size.x, size.z, .001);
-    group.scale.multiplyScalar(factor);
-    group.position.y -= bounds.min.y * factor;
-    group.traverse((node) => { if (node.isMesh) { node.castShadow = false; node.receiveShadow = false; } });
-    return group;
+function buildTerrain() {
+  const g = createGroup('terrain');
+  const centers = [-155, -85, -15, 55];
+  centers.forEach((z, row) => centers.forEach((x, col) => {
+    const id = `C${row * 4 + col + 1}`;
+    box(g, `${id} TPU inflatable chamber`, [50, 40, 50], [-50 + x, 28, z], materials.tpu, 'terrain', 'terrain');
+    box(g, `${id} chamber top seam`, [48, 2, 48], [-50 + x, 49, z], materials.tpu, 'terrain', 'terrain');
+    addDimension(g, [-50 + x, 51, z], COLORS.tpu);
+  }));
+  box(g, 'removable 1 mm silicone terrain skin', [300, 2, 300], [-50, 53, 0], materials.skin, 'terrain', 'terrain');
+  box(g, 'silicone skin translucent support gap', [296, 1, 296], [-50, 55, 0], materials.skin, 'terrain', 'terrain');
+}
+
+function buildLedFrame() {
+  const g = createGroup('led');
+  const rails = [
+    [[-50, 56, -155], [300, 10, 10]], [[-50, 56, 155], [300, 10, 10]],
+    [[-205, 56, 0], [10, 10, 300]], [[105, 56, 0], [10, 10, 300]],
+  ];
+  rails.forEach(([pos, size], index) => box(g, `LED frame rail ${index + 1}`, size, pos, materials.frame, 'hardware', 'led'));
+  const ledMaterial = new THREE.MeshStandardMaterial({ color: COLORS.frame, emissive: COLORS.frame, emissiveIntensity: .65, roughness: .2 });
+  for (let i = 0; i < 36; i += 1) {
+    const t = i / 36; const side = Math.floor(t * 4); const along = (t * 4) % 1; let x = -200; let z = -150;
+    if (side === 0) { x = -200 + along * 300; z = -155; } else if (side === 1) { x = 100; z = -155 + along * 300; } else if (side === 2) { x = 100 - along * 300; z = 155; } else { x = -200; z = 155 - along * 300; }
+    cylinder(g, `WS2812B LED ${i + 1}`, 3, 2, [x, 63, z], ledMaterial, 'hardware', 'led');
   }
-  const group = new THREE.Group(); group.name = `${kind} detailed PV module`;
-  const width = 4.4, height = 2.35, depth = .12;
-  const frameW = .12;
-  const topRail = box(width, frameW, depth, materials.frame, 'top aluminum rail'); topRail.position.y = height / 2; group.add(topRail);
-  const bottomRail = box(width, frameW, depth, materials.frame, 'bottom aluminum rail'); bottomRail.position.y = -height / 2; group.add(bottomRail);
-  const leftRail = box(frameW, height, depth, materials.frame, 'left aluminum rail'); leftRail.position.x = -width / 2; group.add(leftRail);
-  const rightRail = box(frameW, height, depth, materials.frame, 'right aluminum rail'); rightRail.position.x = width / 2; group.add(rightRail);
-  const glass = box(width - .22, height - .22, .035, kind === 'tandem' ? mat(0x3c315c, .16, .28, 0x24112f, .1) : materials.cell, 'front glass and cell laminate'); glass.position.z = .065; group.add(glass);
-  const cols = 10, rows = 5, cellW = (width - .38) / cols, cellH = (height - .38) / rows;
-  for (let y = 0; y < rows; y += 1) for (let x = 0; x < cols; x += 1) {
-    const cell = box(cellW - .027, cellH - .035, .025, kind === 'tandem' && (x + y) % 3 === 0 ? materials.cellAlt : materials.cell, 'photovoltaic cell');
-    cell.position.set(-width / 2 + .19 + cellW * (x + .5), -height / 2 + .19 + cellH * (y + .5), .09); group.add(cell);
+  tube(g, 'LED controller lead', [[150, 64, -160], [160, 64, -160], [170, 55, -130]], 2.5, materials.led5, 'electrical', 'led');
+}
+
+function buildHardware() {
+  const g = createGroup('hardware');
+  // Valve mount and 2 x 8 valve bank at the right service edge.
+  box(g, '3D printed valve mount plate', [92, 6, 236], [198, 10, 0], materials.edge, 'hardware', 'valves');
+  for (let row = 0; row < 2; row += 1) for (let index = 0; index < 8; index += 1) {
+    const z = -94 + index * 27; const x = 180 + row * 36; const id = `V${row * 8 + index + 1}`;
+    box(g, `${id} 12V 3/2 NC solenoid valve`, [28, 40, 20], [x, 36, z], materials.valve, 'hardware', 'valves');
+    cylinder(g, `${id} 4 mm port`, 4, 10, [x - 16, 40, z], materials.white, 'hardware', 'valves', [0, 0, Math.PI / 2]);
+    label(g, id, [x, 60, z], COLORS.white, 1.8);
   }
-  for (let x = 1; x < cols; x += 1) { const bar = box(.022, height - .38, .035, mat(0x9cb8bd, .23, .7), 'silver cell finger'); bar.position.set(-width / 2 + .19 + cellW * x, 0, .115); group.add(bar); }
-  for (let y = 1; y < rows; y += 1) { const bar = box(width - .38, .035, .04, mat(0xb2c4c6, .22, .7), 'busbar'); bar.position.set(0, -height / 2 + .19 + cellH * y, .118); group.add(bar); }
-  const junction = box(.48, .32, .2, materials.black, 'rear junction box'); junction.position.set(0, 0, -.18); group.add(junction);
-  const cable = cylinder(.035, .75, mat(0x191c21, .7, .05), 10, 'junction cable'); cable.rotation.z = Math.PI / 2; cable.position.set(.23, -.2, -.22); group.add(cable);
-  return group;
+  // Pump, sensor, manifold, and purchased electronics envelopes.
+  box(g, '12 V mini diaphragm pump envelope', [100, 50, 60], [-208, 34, 132], materials.power12, 'hardware', 'pump');
+  box(g, 'pump mount / vibration feet', [140, 6, 100], [-208, 7, 132], materials.edge, 'hardware', 'pump');
+  for (const [x, z] of [[-260, 100], [-156, 100], [-260, 164], [-156, 164]]) cylinder(g, 'pump vibration-isolating foot', 6, 15, [x, 14, z], materials.tpu, 'hardware', 'pump');
+  box(g, '0–30 PSI pressure transducer', [40, 25, 25], [-200, 77, 72], materials.valve, 'hardware', 'pump');
+  box(g, '1-to-16 pneumatic manifold', [120, 28, 28], [32, 24, 174], materials.hardware, 'hardware', 'pump');
+  box(g, 'SainSmart 16-channel USB relay', [150, 20, 90], [190, 46, -120], materials.relay, 'hardware', 'electronics');
+  box(g, 'ADS1115 / USB-I2C module', [35, 15, 25], [218, 68, -42], materials.electronics, 'hardware', 'electronics');
+  box(g, 'pressure transducer interface', [40, 15, 25], [218, 68, 4], materials.electronics, 'hardware', 'electronics');
+  box(g, 'Mean Well LRS-50-12', [99, 30, 82], [28, 30, 154], materials.hardware, 'hardware', 'electronics');
+  box(g, '5 V 2 A USB power supply', [50, 35, 35], [120, 32, 154], materials.power12, 'hardware', 'electronics');
+  box(g, 'USB WS2812B LED controller', [60, 20, 40], [118, 37, -166], materials.electronics, 'hardware', 'led');
+  // Mounting electronics plinth and separation rails.
+  box(g, 'electronics mount plate', [180, 6, 110], [180, 10, -82], materials.edge, 'hardware', 'electronics');
+  box(g, '12 V / 5 V physical separation rail', [10, 18, 96], [148, 22, -82], materials.frame, 'hardware', 'electronics');
 }
 
-function addModuleRow(parent, count, origin, spacing, tilt, kind = 'solar') {
-  const template = makePVModule(kind);
-  for (let i = 0; i < count; i += 1) {
-    const module = template.clone(true);
-    module.position.copy(origin).add(new THREE.Vector3(spacing.x * i, spacing.y * i, spacing.z * i));
-    module.rotation.x = tilt;
-    parent.add(module);
+function buildPneumatic() {
+  const g = createGroup('pneumatic');
+  const air = materials.air;
+  tube(g, 'pump to pressure transducer', [[-158, 42, 132], [-150, 56, 104], [-180, 76, 72]], 2.6, air, 'pneumatic', 'pump');
+  tube(g, 'pressure transducer to manifold', [[-180, 76, 72], [-90, 76, 72], [32, 50, 174]], 2.6, air, 'pneumatic', 'pump');
+  for (let i = 0; i < 16; i += 1) {
+    const row = Math.floor(i / 4); const col = i % 4; const chamberX = -155 + col * 70; const chamberZ = -155 + row * 70; const valveZ = -94 + (i % 8) * 27; const valveX = 180 + (i >= 8 ? 36 : 0);
+    tube(g, `4 mm air run V${i + 1} to C${i + 1}`, [[32, 38, 174], [90, 30, 174], [valveX - 18, 39, valveZ], [valveX - 40, 28, valveZ], [80, 18, valveZ], [chamberX, 22, chamberZ]], 1.7, air, 'pneumatic', 'valves');
   }
+  for (let i = 0; i < 16; i += 1) { const row = Math.floor(i / 4); const col = i % 4; cylinder(g, `air port C${i + 1}`, 3, 8, [-155 + col * 70, 50, -155 + row * 70], materials.air, 'pneumatic', 'terrain', [Math.PI / 2, 0, 0]); }
 }
 
-function cloneAsset(key, targetSize, name) {
-  if (!assetTemplates[key]) return null;
-  const group = assetTemplates[key].clone(true); group.name = name || `${key} imported asset`;
-  const bounds = new THREE.Box3().setFromObject(group); const size = bounds.getSize(new THREE.Vector3());
-  group.scale.multiplyScalar(targetSize / Math.max(size.x, size.y, size.z, .001));
-  group.traverse((node) => { node.userData.protectedAsset = true; if (node.isMesh) { node.castShadow = false; node.receiveShadow = false; } });
-  return group;
+function buildElectrical() {
+  const g = createGroup('electrical');
+  const p12 = materials.power12; const led5 = materials.led5; const usb = materials.usb;
+  // 12 V PSU → relay / pump / valves.
+  tube(g, '12V PSU to relay', [[28, 52, 154], [100, 62, 154], [165, 56, -120]], 2.3, p12, 'electrical', 'electronics');
+  tube(g, '12V PSU to pump', [[-20, 44, 154], [-100, 46, 154], [-158, 42, 132]], 2.3, p12, 'electrical', 'pump');
+  tube(g, 'relay to valve bank', [[190, 56, -75], [190, 56, 20], [180, 56, 120]], 1.7, p12, 'electrical', 'valves');
+  // 5 V LED lane and USB/data lane.
+  tube(g, '5V supply to LED controller', [[120, 52, 154], [120, 57, 20], [118, 52, -166]], 2.1, led5, 'electrical', 'led');
+  tube(g, 'LED controller to strip', [[118, 52, -166], [150, 62, -160], [170, 62, -130]], 1.7, led5, 'electrical', 'led');
+  tube(g, 'Mac USB to relay', [[-275, 28, -190], [-235, 32, -190], [150, 52, -120]], 2.2, usb, 'electrical', 'electronics');
+  tube(g, 'Mac USB to ADC', [[-275, 27, -190], [-240, 28, -210], [218, 74, -42]], 1.8, usb, 'electrical', 'electronics');
+  tube(g, 'Mac USB to LED controller', [[-275, 26, -190], [-235, 25, -230], [118, 50, -166]], 1.8, usb, 'electrical', 'led');
+  label(g, 'MAC USB', [-260, 28, -190], COLORS.white, 2.4);
 }
 
-function protectedAssetResources() {
-  const resources = new Set();
-  Object.values(assetTemplates).forEach((template) => template.traverse((node) => { if (node.geometry) resources.add(node.geometry); const mats = Array.isArray(node.material) ? node.material : [node.material]; mats.filter(Boolean).forEach((material) => resources.add(material)); }));
-  return resources;
+function buildAssembly() { buildStructure(); buildTerrain(); buildLedFrame(); buildHardware(); buildPneumatic(); buildElectrical(); }
+function setMaterialState(group, visible) { group.visible = visible; }
+function applyLayers() { Object.entries(groups).forEach(([id, group]) => { if (id === 'led') group.visible = currentLayers.hardware !== false && currentLayers.electrical !== false; else group.visible = currentLayers[id] !== false; }); }
+function applyViewVisibility() {
+  Object.values(groups).forEach((group) => { group.traverse((node) => { if (node.userData.baseOpacity === undefined && node.material?.opacity !== undefined) node.userData.baseOpacity = node.material.opacity; }); });
+  applyLayers();
+  if (currentView === 'pneumatic') { groups.electrical.visible = false; groups.led.visible = false; }
+  if (currentView === 'electrical') { groups.pneumatic.visible = false; }
 }
-
-function replaceWorld(nextField) {
-  const oldGeometries = new Set(); const oldMaterials = new Set(); const nextGeometries = new Set(); const nextMaterials = new Set();
-  world.traverse((node) => { if (node.geometry) oldGeometries.add(node.geometry); const mats = Array.isArray(node.material) ? node.material : [node.material]; mats.filter(Boolean).forEach((material) => oldMaterials.add(material)); });
-  nextField.traverse((node) => { if (node.geometry) nextGeometries.add(node.geometry); const mats = Array.isArray(node.material) ? node.material : [node.material]; mats.filter(Boolean).forEach((material) => nextMaterials.add(material)); });
-  const protectedResources = protectedAssetResources();
-  world.clear(); world.add(nextField);
-  oldGeometries.forEach((geometry) => { if (!nextGeometries.has(geometry) && !protectedResources.has(geometry)) geometry.dispose(); });
-  oldMaterials.forEach((material) => { if (!nextMaterials.has(material) && !protectedResources.has(material) && !Object.values(materials).includes(material)) material.dispose(); });
+function applyExploded() {
+  Object.values(groups).forEach((group) => group.position.set(0, 0, 0));
+  if (currentView !== 'exploded') return;
+  groups.terrain.position.y = mm(42); groups.led.position.y = mm(18); groups.hardware.position.x = mm(28); groups.pneumatic.position.x = mm(12); groups.electrical.position.z = mm(28);
 }
-
-function createGround(surface) {
-  const group = new THREE.Group(); group.name = 'site surface';
-  if (surface === 'water') {
-    const water = box(32, .18, 24, materials.water, 'water surface'); water.position.y = -.35; group.add(water);
-    for (let i = -12; i <= 12; i += 2) { const ripple = box(28, .012, .012, mat(0x63d6df, .3, .1, 0x153b4a, .2), 'water ripple'); ripple.position.set(0, -.25, i); group.add(ripple); }
-  } else {
-    const ground = box(32, .28, 24, materials.ground, `${surface} ground`); ground.position.y = -.42; group.add(ground);
-    if (surface === 'hilly') { for (let i = -12; i <= 12; i += 2) { const ridge = box(30, .18, .8, materials.ground, 'terrain contour'); ridge.position.set(0, -.16 + Math.abs(i) * .008, i); ridge.rotation.x = .08 * Math.sin(i); group.add(ridge); } }
-  }
-  addAtmosphere(group, surface);
-  return group;
+function cameraPreset(view) {
+  const presets = {
+    assembly: [[12, 11, 15], [0, 1.8, 0]], top: [[0, 23, .1], [0, 0, 0]], front: [[0, 6, 25], [0, 1.8, 0]], side: [[25, 7, 2], [0, 1.8, 0]], exploded: [[15, 14, 19], [0, 4, 0]], pneumatic: [[14, 10, 16], [0, 2, 0]], electrical: [[15, 9, 14], [0, 2, -1]],
+  };
+  const [position, target] = presets[view] || presets.assembly; camera.position.set(...position); controls.target.set(...target); controls.update();
 }
-
-function addAtmosphere(group, surface) {
-  if (surface === 'water') return;
-  const grass = new THREE.InstancedMesh(new THREE.ConeGeometry(.08, .48, 4), mat(0x547b57, .92, 0), 120);
-  const flower = new THREE.InstancedMesh(new THREE.SphereGeometry(.075, 6, 4), mat(0xd99175, .8, 0, 0xd99175, .05), 18);
-  const stone = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.16, 0), mat(0x7c8278, .95, 0), 26);
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < 120; i += 1) { const x = ((i * 17) % 300) / 10 - 15; const z = ((i * 29) % 220) / 10 - 11; dummy.position.set(x, -.16, z); dummy.rotation.y = i * .71; dummy.scale.setScalar(.65 + (i % 5) * .08); dummy.updateMatrix(); grass.setMatrixAt(i, dummy.matrix); }
-  for (let i = 0; i < 18; i += 1) { const x = ((i * 31) % 280) / 10 - 14; const z = ((i * 43) % 200) / 10 - 10; dummy.position.set(x, .08, z); dummy.scale.setScalar(.8 + (i % 3) * .12); dummy.updateMatrix(); flower.setMatrixAt(i, dummy.matrix); }
-  for (let i = 0; i < 26; i += 1) { const x = ((i * 23) % 300) / 10 - 15; const z = ((i * 37) % 220) / 10 - 11; dummy.position.set(x, -.22, z); dummy.scale.setScalar(.6 + (i % 4) * .15); dummy.updateMatrix(); stone.setMatrixAt(i, dummy.matrix); }
-  [grass, flower, stone].forEach((meshInstance) => { meshInstance.castShadow = false; meshInstance.receiveShadow = false; group.add(meshInstance); });
-}
-
-function createPVField(settings, result) {
-  const field = new THREE.Group(); field.name = 'detailed PV field';
-  const surface = result.deployment.surface || settings.surface || 'flat';
-  field.add(createGround(surface));
-  const kind = settings.technology === 'tandem' || settings.technology === 'longi' ? 'tandem' : settings.technology;
-  const count = Math.max(1, Number(settings.panelCount) || 250);
-  const visual = Math.max(.9, Math.min(2.4, count > 100 ? 2.2 : 4.4));
-  const cols = Math.ceil(Math.sqrt(count * 1.45)); const rows = Math.ceil(count / cols);
-  const spacingX = visual * 1.16; const spacingZ = visual * .78;
-  const panelGeometry = new THREE.BoxGeometry(visual, .075, visual * .54);
-  const frameGeometry = new THREE.BoxGeometry(visual * 1.08, .095, visual * .62);
-  const panelMaterial = kind === 'tandem' ? materials.cellAlt : materials.cell;
-  const panels = new THREE.InstancedMesh(panelGeometry, panelMaterial, count);
-  const frames = new THREE.InstancedMesh(frameGeometry, materials.frame, count);
-  const dummy = new THREE.Object3D(); const tilt = THREE.MathUtils.degToRad(Number(settings.tilt) || 23);
-  const trackers = []; const offsetX = (cols - 1) * spacingX / 2; const offsetZ = (rows - 1) * spacingZ / 2;
-  for (let i = 0; i < count; i += 1) {
-    const x = (i % cols) * spacingX - offsetX; const z = Math.floor(i / cols) * spacingZ - offsetZ;
-    dummy.position.set(x, settings.deployment === 'agri' ? 1.35 : .45, z); dummy.rotation.x = -tilt; dummy.updateMatrix(); panels.setMatrixAt(i, dummy.matrix); frames.setMatrixAt(i, dummy.matrix); trackers.push({ x, y: dummy.position.y, z, tilt });
-  }
-  panels.instanceMatrix.needsUpdate = true; frames.instanceMatrix.needsUpdate = true; panels.castShadow = false; panels.receiveShadow = false; frames.castShadow = false; frames.receiveShadow = false;
-  field.add(panels, frames); field.userData.trackers = { panels, frames, items: trackers, mode: settings.trackingMode || 'fixed', count };
-  if (settings.deployment === 'floating') { const raft = box(Math.max(18, cols * spacingX), .22, Math.max(12, rows * spacingZ), mat(0x167387, .25, .3), 'HDPE float pontoon'); raft.position.y = -.3; field.add(raft); }
-  if (settings.deployment === 'agri') { const canopy = box(Math.max(18, cols * spacingX), .06, Math.max(12, rows * spacingZ), materials.steel, 'agrivoltaic elevated canopy'); canopy.position.y = .15; field.add(canopy); }
-  return field;
-}
-
-function makeHeliostat() {
-  const g = new THREE.Group(); g.name = 'CSP heliostat';
-  const mirror = box(1.8, .045, 1.25, materials.mirrorBright, 'segmented heliostat mirror'); mirror.position.y = 1.05; mirror.rotation.x = -.25; g.add(mirror);
-  for (let i = -2; i <= 2; i += 1) { const seam = box(.018, .06, 1.18, materials.steelDark, 'mirror segment seam'); seam.position.set(i * .35, 1.09, 0); seam.rotation.x = -.25; g.add(seam); }
-  const pedestal = cylinder(.16, .95, materials.steelDark, 16, 'two-axis pedestal'); pedestal.position.y = .45; g.add(pedestal);
-  const drive = box(.38, .2, .28, materials.black, 'azimuth drive'); drive.position.set(.1, .72, 0); g.add(drive);
-  const actuator = cylinder(.035, .58, materials.steel, 10, 'elevation actuator'); actuator.rotation.z = .7; actuator.position.set(.3, .88, 0); g.add(actuator);
-  const foundation = cylinder(.3, .08, materials.steelDark, 16, 'foundation'); foundation.position.y = -.04; g.add(foundation);
-  return g;
-}
-
-function createCSPField(settings) {
-  const field = new THREE.Group(); field.name = 'detailed CSP thermal field'; field.add(createGround(settings.surface || 'flat'));
-  const arrangement = settings.cspArrangement || 'tower';
-  if (arrangement === 'tower') {
-    const tower = new THREE.Group(); tower.name = 'central receiver tower';
-    for (const x of [-.75, .75]) for (const z of [-.75, .75]) { tower.add(addBeam(tower, new THREE.Vector3(x, 0, z), new THREE.Vector3(x * .5, 7, z * .5), .09)); }
-    for (let y = 1; y < 7; y += 1) { const ring = box(1.2 - y * .08, .07, 1.2 - y * .08, materials.steelDark, 'tower maintenance deck'); ring.position.y = y; tower.add(ring); }
-    const receiver = cylinder(.48, 1.3, materials.hot, 24, 'molten salt receiver'); receiver.position.y = 7.35; receiver.rotation.z = Math.PI / 2; tower.add(receiver);
-    const pipe = cylinder(.07, 7, materials.pipe, 14, 'thermal transfer pipe'); pipe.position.set(.7, 3.2, 0); tower.add(pipe);
-    const importedTower = cloneAsset('tower', 8, 'detailed imported CSP tower');
-    field.add(importedTower || tower);
-    const heliostat = cloneAsset('heliostat', 2.2, 'detailed imported heliostat') || makeHeliostat();
-    for (let i = 0; i < 28; i += 1) { const a = (i / 28) * Math.PI * 2; const radius = 4 + (i % 3) * 1.4; const h = heliostat.clone(true); h.position.set(Math.cos(a) * radius, 0, Math.sin(a) * radius); h.rotation.y = -a + Math.PI / 2; h.rotation.x = -.15 + Math.sin(a) * .04; field.add(h); }
-  } else if (arrangement === 'trough') {
-    for (let r = 0; r < 4; r += 1) { const row = new THREE.Group(); row.position.z = (r - 1.5) * 2.5; for (let i = -2; i <= 2; i += 1) { const trough = new THREE.Group(); trough.position.x = i * 3.2; for (let s = -2; s <= 2; s += 1) { const strip = box(1.4, .035, .52, materials.mirror, 'curved trough mirror segment'); strip.position.y = Math.abs(s) * .05; strip.rotation.z = s * .12; trough.add(strip); } const receiver = cylinder(.065, 1.6, materials.hot, 14, 'trough receiver tube'); receiver.rotation.z = Math.PI / 2; receiver.position.y = .42; trough.add(receiver); const support = cylinder(.045, .7, materials.steel, 10, 'trough support'); support.position.y = -.25; trough.add(support); row.add(trough); } field.add(row); }
-  } else if (arrangement === 'fresnel') {
-    for (let r = -4; r <= 4; r += 1) { const row = new THREE.Group(); row.position.z = r * .8; for (let i = -4; i <= 4; i += 1) { const mirror = box(1.35, .035, .42, materials.mirror, 'linear Fresnel mirror strip'); mirror.position.x = i * 1.6; mirror.rotation.z = (r % 2 ? -.08 : .08) + i * .008; row.add(mirror); } const receiver = cylinder(.06, 14, materials.hot, 14, 'elevated Fresnel receiver'); receiver.rotation.z = Math.PI / 2; receiver.position.y = 1.5; row.add(receiver); field.add(row); }
-  } else {
-    const dish = new THREE.Group(); dish.name = 'parabolic dish engine';
-    const dishGeo = new THREE.SphereGeometry(3, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2); const dishMesh = mesh(dishGeo, materials.mirror, 'faceted dish mirror'); dishMesh.scale.y = .55; dishMesh.rotation.x = Math.PI; dish.add(dishMesh);
-    const mast = cylinder(.16, 2.2, materials.steel, 16, 'dish tracking mast'); mast.position.y = 1.1; dish.add(mast); const engine = cylinder(.38, .7, materials.hot, 20, 'Stirling receiver engine'); engine.rotation.x = Math.PI / 2; engine.position.y = 2.7; dish.add(engine); dish.position.y = .1; field.add(dish);
-    for (let i = 0; i < 8; i += 1) { const d = dish.clone(true); const a = i / 8 * Math.PI * 2; d.position.set(Math.cos(a) * 5.5, .1, Math.sin(a) * 5.5); d.scale.setScalar(.72); field.add(d); }
-  }
-  return field;
-}
-
-function buildWorld(settings, result) {
-  const field = result.deploymentId === 'csp' ? createCSPField(settings) : createPVField(settings, result);
-  replaceWorld(field);
-  activeMode = result.deploymentId === 'csp' ? `csp-${settings.cspArrangement || 'tower'}` : `${settings.deployment}-${settings.technology}-${settings.panelCount}-${settings.panelCoverage}-${settings.fieldArea}-${settings.surface}-${settings.trackingMode || 'fixed'}-${settings.tilt}`;
-}
-
-function updatePanelTracking(hours) {
-  const trackers = world?.children?.[0]?.userData?.trackers;
-  if (!trackers || trackers.mode === 'fixed') return;
-  const t = THREE.MathUtils.clamp(((hours % 24) - 6) / 12, 0, 1);
-  const azimuth = (t - .5) * .95;
-  const elevation = Math.sin(Math.PI * t) * .55;
-  const dummy = new THREE.Object3D();
-  trackers.items.forEach((item, index) => {
-    dummy.position.set(item.x, item.y, item.z);
-    dummy.rotation.set(trackers.mode === 'dual' ? -elevation : -item.tilt, trackers.mode === 'single' || trackers.mode === 'dual' ? azimuth : 0, 0);
-    dummy.updateMatrix(); trackers.panels.setMatrixAt(index, dummy.matrix); trackers.frames.setMatrixAt(index, dummy.matrix);
-  });
-  trackers.panels.instanceMatrix.needsUpdate = true; trackers.frames.instanceMatrix.needsUpdate = true;
-}
-
-function animateSun(hours) {
-  const hour = hours === 0 ? 10 : hours % 24;
-  const t = THREE.MathUtils.clamp((hour - 6) / 12, 0, 1);
-  const radius = 13;
-  sun.position.set(-8 + 16 * t, 7 + Math.sin(Math.PI * t) * 7, 5 - Math.cos(Math.PI * t) * 5);
-  sunLight.position.copy(sun.position);
-  if (currentResult?.deploymentId === 'csp') sunLight.color.setHex(COLORS.amber); else sunLight.color.setHex(0xfff1ce);
-  updatePanelTracking(hours);
-  controls.target.y = .8;
-}
-
-function createSky() {
-  const sky = mesh(new THREE.SphereGeometry(55, 16, 8), new THREE.MeshBasicMaterial({ color: 0x9db7c2, side: THREE.BackSide, fog: false }), 'low-cost atmospheric sky');
-  sky.renderOrder = -10; scene.add(sky);
-}
+function updateSelection() { if (selectionBox) { scene.remove(selectionBox); selectionBox = null; } if (!selectedPart || selectedPart === 'assembly') return; const target = root.getObjectByName(selectedPart === 'base' ? '400 x 400 x 5 mm acrylic chamber base' : selectedPart === 'terrain' ? 'removable 1 mm silicone terrain skin' : selectedPart === 'valves' ? 'V1 12V 3/2 NC solenoid valve' : selectedPart === 'pump' ? '12 V mini diaphragm pump envelope' : selectedPart === 'electronics' ? 'SainSmart 16-channel USB relay' : 'LED frame rail 1'); if (target) { selectionBox = new THREE.BoxHelper(target, COLORS.frame); selectionBox.material.linewidth = 2; scene.add(selectionBox); } }
+function render() { controls?.update(); if (selectionBox) selectionBox.update(); renderer?.render(scene, camera); }
+function resize() { if (!renderer || !canvas) return; const rect = canvas.parentElement.getBoundingClientRect(); renderer.setSize(rect.width, rect.height, false); camera.aspect = rect.width / Math.max(rect.height, 1); camera.updateProjectionMatrix(); render(); }
 
 export function initScene3D(element) {
-  canvas = element;
-  scene = new THREE.Scene(); scene.background = new THREE.Color(0x0e1c2d); scene.fog = new THREE.Fog(0x0e1c2d, 18, 42);
-  camera = new THREE.PerspectiveCamera(36, 1, .1, 100); camera.position.set(14, 10, 16);
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'low-power' }); renderer.setPixelRatio(Math.min(1, window.devicePixelRatio || 1)); renderer.shadowMap.enabled = false; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-  controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.dampingFactor = .11; controls.rotateSpeed = .42; controls.panSpeed = .62; controls.zoomSpeed = .72; controls.enablePan = true; controls.screenSpacePanning = true; controls.minDistance = 7; controls.maxDistance = 32; controls.maxPolarAngle = Math.PI * .48; controls.target.set(0, .8, 0);
-  controls.touches.ONE = THREE.TOUCH.ROTATE; controls.touches.TWO = THREE.TOUCH.DOLLY_PAN; canvas.draggable = false; canvas.style.touchAction = 'none';
-  canvas.addEventListener('contextmenu', (event) => event.preventDefault());
-  canvas.addEventListener('dragstart', (event) => event.preventDefault());
-  controls.addEventListener('start', () => { isInteracting = true; canvas.classList.add('is-interacting'); if (renderTick) requestAnimationFrame(renderTick); });
-  controls.addEventListener('end', () => { isInteracting = false; canvas.classList.remove('is-interacting'); if (sceneDirty && currentSettings && currentResult) { sceneDirty = false; buildWorld(currentSettings, currentResult); } });
-  createSky(); scene.add(new THREE.HemisphereLight(0x9ed1e2, 0x08120f, 1.05)); const fill = new THREE.DirectionalLight(0x6a98b4, .65); fill.position.set(-8, 12, -10); scene.add(fill);
-  sun = mesh(new THREE.SphereGeometry(.5, 24, 16), materials.amber, 'animated sun'); scene.add(sun); sunLight = new THREE.DirectionalLight(0xffe0a0, 3.5); sunLight.castShadow = false; scene.add(sunLight);
-  world = new THREE.Group(); world.name = 'SolarSim field world'; scene.add(world);
-  resizeObserver = new ResizeObserver(() => resize()); resizeObserver.observe(canvas.parentElement); resize();
-  const assetPaths = {
-    pv: ['/manus-storage/pv-module_64eb6bcd.glb', '/models/pv-module.glb'],
-    tandem: ['/manus-storage/tandem-module_46d5bcef.glb', '/models/tandem-module.glb'],
-    heliostat: ['/models/csp-heliostat.glb'], tower: ['/models/csp-tower.glb'], trough: ['/models/csp-trough.glb'],
-    fresnel: ['/models/csp-fresnel.glb'], dish: ['/models/csp-dish.glb'], floating: ['/models/floating-pv-raft.glb'], agri: ['/models/agrivoltaic-rack.glb']
-  };
-  const loadAsset = (key, paths, index = 0) => gltfLoader.load(paths[index], (gltf) => { assetTemplates[key] = gltf.scene; activeMode = ''; if (currentSettings && currentResult) { if (isInteracting) sceneDirty = true; else buildWorld(currentSettings, currentResult); } }, undefined, () => { if (index + 1 < paths.length) loadAsset(key, paths, index + 1); });
-  Object.entries(assetPaths).forEach(([key, paths]) => loadAsset(key, paths));
-  const tick = () => { if (isInteracting) { controls.update(); renderer.render(scene, camera); requestAnimationFrame(tick); } else if (renderScheduled) { renderer.render(scene, camera); renderScheduled = false; } };
-  renderTick = tick; renderScheduled = true; tick();
+  canvas = element; scene = new THREE.Scene(); scene.background = new THREE.Color(0xf0eadf); scene.fog = new THREE.Fog(0xf0eadf, 14, 34); root = new THREE.Group(); root.name = 'Sol master assembly'; scene.add(root);
+  camera = new THREE.PerspectiveCamera(34, 1, .1, 100); camera.position.set(12, 11, 15); controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.dampingFactor = .08; controls.minDistance = 6; controls.maxDistance = 32; controls.maxPolarAngle = Math.PI * .48; controls.target.set(0, 1.8, 0); controls.screenSpacePanning = true; controls.touches.ONE = THREE.TOUCH.ROTATE; controls.touches.TWO = THREE.TOUCH.DOLLY_PAN; canvas.style.touchAction = 'none'; canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'low-power' }); renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1)); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  scene.add(new THREE.HemisphereLight(0xf7ead8, 0x34423f, 2.2)); const key = new THREE.DirectionalLight(0xffe0b5, 3.4); key.position.set(-8, 16, 12); key.castShadow = true; scene.add(key); const fill = new THREE.DirectionalLight(0x8bb7c5, 1.3); fill.position.set(12, 10, -12); scene.add(fill);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 28), new THREE.MeshStandardMaterial({ color: 0xe5ded2, roughness: .92 })); ground.rotation.x = -Math.PI / 2; ground.position.y = -mm(4); ground.receiveShadow = true; scene.add(ground);
+  buildAssembly(); resizeObserver = new ResizeObserver(resize); resizeObserver.observe(canvas.parentElement); resize(); render();
 }
-
-function resize() { if (!renderer || !canvas) return; const rect = canvas.parentElement.getBoundingClientRect(); renderer.setSize(rect.width, rect.height, false); camera.aspect = rect.width / Math.max(rect.height, 1); camera.updateProjectionMatrix(); renderer.render(scene, camera); renderScheduled = false; }
-export function updateScene3D(settings, result, elapsedHours) { if (!world || !result) return; currentSettings = settings; currentResult = result; const mode = result.deploymentId === 'csp' ? `csp-${settings.cspArrangement || 'tower'}` : `${settings.deployment}-${settings.technology}-${settings.panelCount}-${settings.panelCoverage}-${settings.fieldArea}-${settings.surface}-${settings.trackingMode || 'fixed'}-${settings.tilt}`; if (mode !== activeMode || !world.children.length) buildWorld(settings, result); animateSun(elapsedHours); if (!isInteracting) renderer.render(scene, camera); renderScheduled = false; }
-export function zoomScene3D(direction) { if (!camera) return; camera.position.multiplyScalar(direction > 0 ? .86 : 1.16); camera.position.clampLength(7, 32); }
-export function resetScene3D() { if (!camera || !controls) return; camera.position.set(14, 10, 16); controls.target.set(0, .8, 0); controls.update(); }
-export function getSceneZoom() { if (!camera) return 100; return Math.round(1600 / camera.position.length()); }
+export function setSceneView(view) { currentView = view; applyExploded(); applyViewVisibility(); cameraPreset(view); updateSelection(); render(); }
+export function setLayerVisibility(layer, visible) { currentLayers[layer] = visible; applyLayers(); render(); }
+export function setSelectedPart(part) { selectedPart = part; updateSelection(); render(); }
+export function zoomScene3D(direction) { if (!camera) return; camera.position.multiplyScalar(direction > 0 ? .86 : 1.16); camera.position.clampLength(6, 32); render(); }
+export function resetScene3D() { if (!camera || !controls) return; cameraPreset(currentView); render(); }

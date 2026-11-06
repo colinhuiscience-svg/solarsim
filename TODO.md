@@ -1,15 +1,56 @@
+# SolarSim Lab — CAD lab outcomes
 
+## 1. Interactive master assembly viewer
 
-## 8. Make the center stage a detailed WebGL model
-- The primary center stage is a draggable, zoomable, movable Three.js WebGL scene with OrbitControls, animated sun position, camera reset/zoom buttons, shadows, and an accessible canvas label.
-- PV configurations show detailed engineering geometry and imported GLB assets when present, including framed cell surfaces, busbars, structural hardware, and deployment-specific floating or elevated rack context; missing optional assets must fall back to a detailed rendered model without blanking the stage.
-- Tandem visuals follow the related TKS research direction and distinguish finished module packaging from the educational perovskite-on-silicon layer stack; they must not imply that the thin active layers are exposed across the normal panel face.
-- When the user selects CSP, PV technology cards, panel count, and panel coverage controls are disabled or replaced; nominal system size remains independently editable for the thermal plant.
-- CSP exposes exactly four mirror arrangements: central receiver tower / heliostat field, parabolic trough, linear Fresnel reflector, and dish / engine. Each arrangement changes the 3D scene and applies its own educational performance/cost modifier.
-- CSP scenes use mirror fields and thermal receivers—not solar panels—and retain DNI-sensitive weather behavior plus None / 4-hour / 8-hour thermal storage choices.
+- [x] The complete assembly view includes the terrain surface, 16 simplified pneumatic chambers, 400 × 400 × 5 mm acrylic mounting base, 16 valves, tubing, pump, pressure transducer, manifold, relay board, ADS1115/USB-I²C adapter, power supplies, LED controller, LED strip, and wiring routes.
+- [x] Purchased components remain separate named scene components and are not merged into one body.
+- [x] The viewer provides top view, front view, side view, exploded view, pneumatic routing view, and electrical wiring routing view.
+- [x] The model supports orbit, pan, zoom, and a reversible layer emphasis state without losing the assembly.
 
+## 2. Acrylic chamber mounting base package
 
-## 9. Make mobile controls reliable and add a cost receipt
-- On mobile, opening Controls or Technical dashboard uses a real touch-safe backdrop, prevents WebGL canvas gestures from leaking through during drawer animation, supports close-by-backdrop and Escape, and keeps drawer state synchronized with `aria-hidden`/`aria-expanded`.
-- The Total system cost metric includes a clickable printer control that animates an on-screen receipt with manufacturing/equipment cost, installation + BOS, annual and lifetime maintenance, lifecycle total, LCOE, and payback.
-- Manufacturing plus installation reconciles to upfront cost, and lifetime maintenance reconciles to the displayed total lifecycle cost for PV and CSP cases.
+- [x] The base is documented as 400 × 400 × 5 mm acrylic.
+- [x] The chamber layout is a 4 × 4 array of 16 chambers with 280 × 280 mm active chamber area, 50 × 50 mm chamber pockets, 70 × 70 mm chamber pitch, and at least 8 mm wall/spacer condition between chambers.
+- [x] The base source includes a raised perimeter lip around the active area to retain the removable silicone terrain skin.
+- [x] The base drawing includes tubing channels/cutouts to the rear/right edge and mounting holes for the valve mount, pump mount, relay board, ADS1115 module, LED controller, and power supplies.
+- [x] A DXF for laser cutting and an editable source representation are available in the CAD package.
+
+## 3. Printable valve mount package
+
+- [x] The valve mount is a separate printable part for 16 SainSmart-compatible 12 V 3/2 NC valves in two rows of eight.
+- [x] V1–V16 labels are represented in the source and viewer, 4 mm tubing routing channels are documented, mounting holes are included, and at least 10 mm clearance around each valve is called out.
+- [x] STL, STEP envelope, and parametric source artifacts are available.
+
+## 4. Printable pump mount package
+
+- [x] The pump mount is separate and sized for the approximately 100 × 60 × 50 mm 12 V diaphragm pump.
+- [x] Vibration-isolating feet or rubber-band slots, inlet/outlet alignment, cable routing, and at least 20 mm service clearance are documented.
+- [x] STL, STEP envelope, and parametric source artifacts are available.
+
+## 5. Printable electronics mount package
+
+- [x] The electronics mount accommodates the SainSmart 16-channel USB relay module, ADS1115 module, USB WS2812B LED controller, and pressure transducer interface.
+- [x] Screw holes or snap-fit-style standoffs and cable-management channels are included.
+- [x] 12 V pneumatic wiring is kept physically separate from 5 V LED wiring in the routing view and documentation.
+- [x] STL, STEP envelope, and parametric source artifacts are available.
+
+## 6. Printable LED frame package
+
+- [x] The LED frame holds a 1–2 m WS2812B strip around the 300 × 300 mm terrain area.
+- [x] The frame documents a 10 mm strip channel, wire route, and optional diffuser/translucent-skin support gap without blocking chamber inflation.
+- [x] STL, STEP envelope, and parametric source artifacts are available.
+
+## 7. Build documentation and handoff package
+
+- [x] The bill of materials includes quantities and estimated prices for the listed components.
+- [x] The assembly guide has numbered steps and a maintenance/removal plan.
+- [x] Pneumatic and electrical routing diagrams are included and distinguish 12 V, 5 V, USB/data, and 4 mm air paths.
+- [x] Recommended print settings list material, layer height, infill, wall loops, supports, and print orientation for each 3D-printed part.
+- [x] The assumptions list records approximate component envelopes and the fact that exact vendor dimensions were unavailable for several purchased parts.
+- [x] Downloadable CAD/source/drawing files are packaged together without claiming vendor-exact geometry.
+
+## 8. Responsive engineering handoff UI
+
+- [x] The interface remains usable on desktop and narrow screens, with the assembly as the primary content and inspector information available without hiding the model permanently.
+- [x] The current view, active layers, dimensions, selected subsystem note, BOM, and artifact links are visible or reachable with keyboard controls.
+- [x] `public/manus-routes.json` contains the complete current page route set.
