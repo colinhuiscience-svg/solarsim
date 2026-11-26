@@ -162,9 +162,14 @@ function bindStaticEvents() {
   $('#receiptCloseBtn').addEventListener('click', () => closeReceipt());
   $('#receiptModal').addEventListener('click', (event) => { if (event.target.id === 'receiptModal') closeReceipt(); });
   $('#exportBtn').addEventListener('click', exportCsv);
-  $('#helpBtn').addEventListener('click', () => $('#assumptions').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  $('#helpBtn').addEventListener('click', () => openGuide('start'));
+  $('#connectionHelpBtn')?.addEventListener('click', () => openGuide('start'));
+  $('#guideCloseBtn')?.addEventListener('click', closeGuide);
+  $('#guideModal')?.addEventListener('click', (event) => { if (event.target.id === 'guideModal') closeGuide(); });
+  $('#guideStartBtn')?.addEventListener('click', () => { closeGuide(); toggleDrawer('controls', true); });
+  document.querySelectorAll('[data-guide-tab]').forEach((tab) => tab.addEventListener('click', () => openGuide(tab.dataset.guideTab)));
   document.querySelectorAll('[data-preset]').forEach((button) => button.addEventListener('click', () => applyPreset(button.dataset.preset)));
-  document.addEventListener('keydown', (event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') toggleSimulation(); if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); toggleDrawer('controls'); } if (event.key === 'Escape') { closeDrawers(); closeReceipt(); } });
+  document.addEventListener('keydown', (event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') toggleSimulation(); if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); toggleDrawer('controls'); } if (event.key === 'Escape') { closeDrawers(); closeReceipt(); closeGuide(); } });
 }
 
 function updateRangeOutputs() {
@@ -280,7 +285,38 @@ function setupWebODMImport() {
   const button = $('#webodmImportBtn');
   const status = $('#webodmImportStatus');
   if (!input || !button || !status) return;
-  initWebODMImport({ input, button, status, onSiteModel: applyWebODMSiteModel, onToast: showToast });
+  initWebODMImport({
+    input,
+    button,
+    status,
+    connectionCard: $('#localConnectionCard'),
+    connectionTitle: $('#localConnectionTitle'),
+    connectionDetail: $('#localConnectionDetail'),
+    solCheck: $('#solCheck'),
+    webodmCheck: $('#webodmCheck'),
+    checkButton: $('#connectionCheckBtn'),
+    onSiteModel: applyWebODMSiteModel,
+    onToast: showToast,
+  });
+}
+
+function openGuide(section = 'start') {
+  const modal = $('#guideModal');
+  if (!modal) return;
+  modal.classList.add('is-visible');
+  modal.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('guide-open');
+  document.querySelectorAll('[data-guide-tab]').forEach((tab) => tab.classList.toggle('active', tab.dataset.guideTab === section));
+  document.querySelectorAll('[data-guide-panel]').forEach((panel) => panel.classList.toggle('active', panel.dataset.guidePanel === section));
+  localStorage.setItem('solarsim-guide-seen', '1');
+}
+
+function closeGuide() {
+  const modal = $('#guideModal');
+  if (!modal) return;
+  modal.classList.remove('is-visible');
+  modal.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('guide-open');
 }
 
 function energyParts(kwh) {
@@ -496,3 +532,4 @@ initializeControls();
 setupSceneInteractions();
 setupWebODMImport();
 render();
+if (!localStorage.getItem('solarsim-guide-seen')) requestAnimationFrame(() => openGuide('start'));

@@ -41,7 +41,12 @@ def request_too_large(_error):
 
 @app.get("/api/health")
 def health():
-    return jsonify({"status": "ok", "service": "sol-analysis", "schemaVersion": 1})
+    return jsonify({
+        "status": "ok",
+        "service": "sol-analysis",
+        "schemaVersion": 1,
+        "webodmConfigured": bool(os.getenv("WEBODM_URL") and os.getenv("WEBODM_TOKEN")),
+    })
 
 
 @app.post("/api/webodm/scan")

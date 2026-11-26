@@ -1,12 +1,24 @@
 # Sol — WebODM site-estimation integration
 
-This package runs the Sol backend and connects to WebODM. For local development it can connect to WebODM in Docker on the same Mac. For users on different devices, deploy Sol and WebODM on a reachable server (or place them behind a private network/tunnel); the browser uploads to Sol, and only Sol talks to WebODM. It accepts **at least five overlapping photos**, submits them to WebODM project `3`, polls the asynchronous task, and returns a normalized digital site model with estimated terrain, usable area, panel count, and exposure data.
+This package runs the Sol backend and connects to WebODM. It can connect to WebODM in Docker on the same computer as the user. The public SolarSim GitHub Pages frontend can then call the local connector at `127.0.0.1:5000`; the browser uploads to Sol, and only Sol talks to WebODM. It accepts **at least five overlapping photos**, submits them to WebODM project `3`, polls the asynchronous task, and returns a normalized digital site model with estimated terrain, usable area, panel count, and exposure data.
 
 This package is **digital-model-only**. It does not connect to servos, relays, valves, pumps, LED hardware, or any other physical actuator.
 
 ## Cross-device production architecture
 
-`localhost` is only the device where the browser is running. It cannot be used by a remote user's browser to reach WebODM on your Mac. Use this topology for public access:
+For local-processing mode, `localhost` means the user’s own device. Every user must install Docker/WebODM and run Sol locally; GitHub Pages cannot launch those applications automatically:
+
+```text
+SolarSim GitHub Pages
+        │ local HTTPS-page request to 127.0.0.1:5000
+        ▼
+User’s Sol connector
+        │ localhost
+        ▼
+User’s WebODM in Docker
+```
+
+For a zero-install public service, use this topology instead:
 
 ```text
 User browser (phone/laptop/tablet)
@@ -18,7 +30,11 @@ Public Sol API (server/VPS/container)
 WebODM on the same server/network
 ```
 
-The frontend defaults to same-origin `/api/*` requests. If Sol is hosted at a separate HTTPS origin, build SolarSim with `VITE_SOL_API_BASE=https://your-sol-api.example.com`. Never put `WEBODM_TOKEN` in frontend configuration. Set `WEBODM_URL`, `WEBODM_TOKEN`, `WEBODM_PROJECT_ID`, and `SOL_ALLOWED_ORIGINS` only in the Sol server environment. `SOL_ALLOWED_ORIGINS` must contain the exact HTTPS origin of the SolarSim site.
+The frontend uses local Sol at `http://127.0.0.1:5000` when it is opened from GitHub Pages, and uses the Vite `/api` proxy during local development. Never put `WEBODM_TOKEN` in frontend configuration. Set `WEBODM_URL`, `WEBODM_TOKEN`, `WEBODM_PROJECT_ID`, and `SOL_ALLOWED_ORIGINS` only in the Sol environment. Add the exact SolarSim origin to `SOL_ALLOWED_ORIGINS`:
+
+```env
+SOL_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,https://colinhuiscience-svg.github.io
+```
 
 ## Prerequisites
 
@@ -115,8 +131,10 @@ curl http://127.0.0.1:5000/api/health
 Expected response:
 
 ```json
-{"schemaVersion":1,"service":"sol-analysis","status":"ok"}
+{"schemaVersion":1,"service":"sol-analysis","status":"ok","webodmConfigured":true}
 ```
+
+When you open the GitHub Pages SolarSim site, the Site Import panel performs the same local health check and explains whether Sol and the WebODM configuration are ready. Use **Help** there for the installation and five-photo walkthrough.
 
 ## 4. Run the five-photo WebODM test
 

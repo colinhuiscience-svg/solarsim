@@ -44,7 +44,12 @@
 
         <section class="site-import-block" aria-labelledby="site-import-heading">
           <div class="section-kicker"><span>00</span><span id="site-import-heading">SITE IMPORT</span><span class="rule"></span></div>
-          <p class="site-import-copy">Use at least five overlapping photos. WebODM will build a mapped surface, then return estimated dimensions and array data for review. This step only updates the digital model; no hardware is connected.</p>
+          <p class="site-import-copy">SolarSim keeps your photos on your computer. The local connector sends them to your own WebODM installation, builds a mapped surface, and returns estimated dimensions for review. This step only updates the digital model; no hardware is connected.</p>
+          <div class="local-connection-card" id="localConnectionCard" data-state="checking" aria-live="polite">
+            <div class="connection-heading"><span class="connection-led" aria-hidden="true"></span><div><strong id="localConnectionTitle">Checking your local tools…</strong><span id="localConnectionDetail">SolarSim is looking for the local Sol connector at 127.0.0.1:5000.</span></div><div class="connection-actions"><button class="connection-help" id="connectionCheckBtn" type="button">Check again</button><button class="connection-help" id="connectionHelpBtn" type="button">Help</button></div></div>
+            <div class="connection-checks"><span id="solCheck">Sol connector · checking</span><span id="webodmCheck">WebODM · checking</span></div>
+          </div>
+          <div class="import-steps" aria-label="Site scan steps"><span class="active"><b>1</b>Connect locally</span><span><b>2</b>Select five photos</span><span><b>3</b>Review the mapped model</span></div>
           <input id="webodmPhotoInput" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" multiple />
           <button class="site-import-button" id="webodmImportBtn" type="button">Import photos for WebODM scan</button>
           <p class="site-import-status" id="webodmImportStatus" role="status">WebODM is not connected yet.</p>
@@ -203,6 +208,20 @@
         <div class="receipt-lines" id="receiptLines"></div>
         <div class="receipt-total"><span>TOTAL LIFECYCLE COST</span><strong id="receiptTotal">—</strong></div>
         <div class="receipt-foot"><span id="receiptLcoe">—</span><span>ROUNDED / NO BANKABILITY CLAIMS</span></div>
+      </div>
+    </div>
+    <div class="guide-modal" id="guideModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+      <div class="guide-sheet">
+        <div class="guide-header"><div><span class="eyebrow accent-text">SOLARSIM / LOCAL MODE</span><h2 id="guideTitle">Bring your own mapped site</h2><p>SolarSim runs the photo processing on your computer. Nothing needs to be uploaded to a public server.</p></div><button class="drawer-close" id="guideCloseBtn" type="button" aria-label="Close help guide">×</button></div>
+        <div class="guide-layout">
+          <nav class="guide-nav" aria-label="Guide sections"><button class="guide-tab active" type="button" data-guide-tab="start">Start here</button><button class="guide-tab" type="button" data-guide-tab="scan">Run a scan</button><button class="guide-tab" type="button" data-guide-tab="privacy">Privacy & help</button></nav>
+          <div class="guide-content">
+            <section class="guide-panel active" data-guide-panel="start"><span class="guide-number">01 / SET UP</span><h3>Prepare the three local pieces</h3><p>WebODM does the photogrammetry. Sol is the small local bridge that keeps your token private and translates the result for SolarSim.</p><ol class="guide-list"><li><strong>Install Docker Desktop</strong><span>Keep it running before opening WebODM.</span></li><li><strong>Start WebODM</strong><span>It should be available at <code>http://127.0.0.1:8000</code>.</span></li><li><strong>Start Sol</strong><span>Run the connector from the repository’s <code>integrations/sol</code> folder on <code>http://127.0.0.1:5000</code>.</span></li></ol><div class="guide-callout"><strong>First time here?</strong><span>Use the setup instructions in the repository README to create Sol’s local <code>.env</code>. Your WebODM token belongs there—not in GitHub or this page.</span></div></section>
+            <section class="guide-panel" data-guide-panel="scan"><span class="guide-number">02 / SCAN</span><h3>Make the model trustworthy</h3><p>Use clear, overlapping views of the same place. More useful coverage is better than simply adding random photos.</p><ol class="guide-list"><li><strong>Choose at least five photos</strong><span>JPG, PNG, or WEBP. Include overlapping angles and stable lighting.</span></li><li><strong>Start the scan</strong><span>Sol queues a WebODM task and SolarSim checks its progress locally.</span></li><li><strong>Review before applying</strong><span>When ready, the mapped terrain replaces the default stage and the estimate updates the controls.</span></li></ol><div class="guide-callout"><strong>Processing can take time.</strong><span>Keep Docker, WebODM, and Sol running while the scan is active. Do not close the tab until the result is ready.</span></div></section>
+            <section class="guide-panel" data-guide-panel="privacy"><span class="guide-number">03 / CONTROL</span><h3>Your files stay with you</h3><p>The browser talks to Sol on your own machine. Sol talks to WebODM on your own machine. The WebODM token is never sent to GitHub Pages.</p><div class="help-grid"><div><strong>Sol is offline</strong><span>Start the Flask/Gunicorn service from <code>integrations/sol</code>, then refresh this guide.</span></div><div><strong>WebODM is offline</strong><span>Open Docker Desktop and confirm WebODM loads at port 8000.</span></div><div><strong>Scan failed</strong><span>Check the WebODM task, available disk space, and that the selected photos overlap.</span></div><div><strong>Need to start over?</strong><span>Reset the simulation to return to the educational default model. A mapped result remains reviewable until replaced.</span></div></div></section>
+          </div>
+        </div>
+        <div class="guide-footer"><span class="mono">LOCAL PROCESSING / DIGITAL MODEL ONLY</span><button class="primary-action guide-start-button" id="guideStartBtn" type="button">I’m ready to connect</button></div>
       </div>
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>

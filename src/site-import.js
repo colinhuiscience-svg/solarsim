@@ -1,6 +1,7 @@
-// Production should serve Sol behind the same origin. For a separate API host,
-// set VITE_SOL_API_BASE at build time or window.__SOL_API_BASE__ at runtime.
-const apiBase = (window.__SOL_API_BASE__ ?? import.meta.env.VITE_SOL_API_BASE ?? '').replace(/\/$/, '');
+// Local mode intentionally targets the user's own connector when the page is
+// hosted on GitHub Pages. A build-time VITE_SOL_API_BASE can still override it.
+const configuredBase = window.__SOL_API_BASE__ ?? import.meta.env.VITE_SOL_API_BASE;
+const apiBase = (configuredBase ?? ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? '' : 'http://127.0.0.1:5000')).replace(/\/$/, '');
 const MIN_PHOTOS = 5;
 
 async function readJson(response) {
@@ -9,7 +10,7 @@ async function readJson(response) {
   return payload;
 }
 
-export function initWebODMImport({ input, button, status, onSiteModel, onToast }) {
+export function initWebODMImport({ input, button, status, connectionCard, connectionTitle, connectionDetail, solCheck, webodmCheck, checkButton, onSiteModel, onToast }) {
   let files = [];
   let polling = false;
 
@@ -23,12 +24,39 @@ export function initWebODMImport({ input, button, status, onSiteModel, onToast }
     button.textContent = polling ? 'Scanning with WebODM…' : files.length ? `Scan ${files.length} photos with WebODM` : 'Import photos for WebODM scan';
   };
 
+  const setConnection = (state, title, detail, checks = {}) => {
+    connectionCard?.setAttribute('data-state', state);
+    if (connectionTitle) connectionTitle.textContent = title;
+    if (connectionDetail) connectionDetail.textContent = detail;
+    if (solCheck) solCheck.textContent = `Sol connector · ${checks.sol || 'checking'}`;
+    if (webodmCheck) webodmCheck.textContent = `WebODM · ${checks.webodm || 'checking'}`;
+  };
+
+  const checkConnection = async () => {
+    setConnection('checking', 'Checking your local tools…', `Looking for Sol at ${apiBase || 'this page'} and WebODM behind it.`);
+    try {
+      const response = await fetch(`${apiBase}/api/health`, { headers: { Accept: 'application/json' } });
+      const health = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(health.message || `Sol returned HTTP ${response.status}.`);
+      const webodmReady = health.webodmConfigured === true && health.webodm !== 'unavailable';
+      setConnection(webodmReady ? 'ready' : 'partial', webodmReady ? 'Local tools are ready' : 'Sol is ready; WebODM needs attention', webodmReady ? 'Photos will be processed on this computer.' : 'Start WebODM and confirm it is available at port 8000.', { sol: 'connected', webodm: webodmReady ? 'ready' : 'not ready' });
+      setStatus(webodmReady ? 'Local Sol and WebODM are ready. Select at least five overlapping photos.' : 'Sol is connected, but WebODM is not ready yet. Start WebODM, then refresh this check.', webodmReady ? 'ready' : 'warning');
+      return health;
+    } catch (error) {
+      setConnection('offline', 'Local connector not found', 'Start Sol from integrations/sol, then use Check again. Your photos remain on this computer.', { sol: 'offline', webodm: 'waiting for Sol' });
+      setStatus('Start the local Sol connector before importing photos.', 'warning');
+      return null;
+    }
+  };
+
   input.addEventListener('change', (event) => {
     files = [...event.target.files];
     if (files.length < MIN_PHOTOS) setStatus(`Select at least ${MIN_PHOTOS} overlapping photos. WebODM needs multiple views to estimate dimensions.`, 'warning');
     else setStatus(`${files.length} photos ready. WebODM will build a 3D surface before estimation.`, 'ready');
     updateButton();
   });
+
+  checkButton?.addEventListener('click', checkConnection);
 
   button.addEventListener('click', async () => {
     if (polling) return;
@@ -76,5 +104,6 @@ export function initWebODMImport({ input, button, status, onSiteModel, onToast }
   });
 
   updateButton();
-  return { getFiles: () => [...files], apiBase };
+  checkConnection();
+  return { getFiles: () => [...files], apiBase, checkConnection };
 }

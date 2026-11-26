@@ -384,3 +384,86 @@ html[data-theme='light'] .control-rail, html[data-theme='light'] .main-canvas { 
 .site-import-status[data-state="warning"], .site-import-status[data-state="error"] { color: var(--red); }
 .visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }
 @media (max-width: 720px) { .site-import-block { margin-inline: 14px; } }
+
+
+/* Local WebODM onboarding: a calm, explicit path from setup to mapped model. */
+.site-import-block { margin: 0 0 18px; padding: 14px 0 18px; border-bottom: 1px solid var(--line); }
+.site-import-copy { margin: 0 0 12px; color: var(--muted); font-size: 10px; line-height: 1.55; }
+.local-connection-card { padding: 10px; background: var(--panel-soft); border: 1px solid var(--line); border-radius: 9px; }
+.connection-heading { display: flex; align-items: flex-start; gap: 8px; }
+.connection-heading > div:not(.connection-actions) { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.connection-heading strong { color: var(--text); font-size: 10px; font-weight: 700; }
+.connection-heading span:not(.connection-led) { color: var(--muted); font-size: 9px; line-height: 1.35; }
+.connection-led { width: 8px; height: 8px; flex: 0 0 auto; margin-top: 3px; background: var(--amber); border-radius: 50%; box-shadow: 0 0 0 4px var(--amber-soft); }
+.local-connection-card[data-state='ready'] .connection-led { background: var(--green); box-shadow: 0 0 0 4px rgba(111,136,117,.16); }
+.local-connection-card[data-state='offline'] .connection-led { background: var(--red); box-shadow: 0 0 0 4px rgba(184,92,82,.14); }
+.local-connection-card[data-state='partial'] .connection-led { background: var(--cyan); box-shadow: 0 0 0 4px var(--cyan-soft); }
+.connection-actions { display: flex; gap: 5px; flex: 0 0 auto; }
+.connection-help { padding: 3px 5px; color: var(--cyan); background: transparent; border: 1px solid color-mix(in srgb, var(--cyan) 36%, transparent); border-radius: 4px; cursor: pointer; font: 8px var(--mono); white-space: nowrap; }
+.connection-help:hover { color: var(--text); border-color: var(--cyan); background: var(--cyan-soft); }
+.connection-checks { display: flex; flex-wrap: wrap; gap: 5px 10px; margin: 9px 0 0 16px; color: var(--muted-dark); font: 8px var(--mono); }
+.local-connection-card[data-state='ready'] .connection-checks { color: var(--green); }
+.import-steps { display: grid; gap: 5px; margin: 12px 0; }
+.import-steps span { display: flex; align-items: center; gap: 7px; color: var(--muted-dark); font: 8px var(--mono); }
+.import-steps span.active { color: var(--text); }
+.import-steps b { display: grid; place-items: center; width: 16px; height: 16px; color: var(--muted); border: 1px solid var(--line); border-radius: 50%; font-weight: 500; }
+.import-steps span.active b { color: var(--amber); border-color: var(--amber); background: var(--amber-soft); }
+.site-import-button { width: 100%; min-height: 37px; padding: 0 10px; color: var(--text); background: var(--cyan-soft); border: 1px solid color-mix(in srgb, var(--cyan) 36%, transparent); border-radius: 6px; cursor: pointer; font-size: 10px; font-weight: 700; transition: .18s ease; }
+.site-import-button:hover:not(:disabled) { color: var(--text); border-color: var(--cyan); transform: translateY(-1px); }
+.site-import-button:disabled { cursor: wait; opacity: .62; }
+.site-import-status { margin: 9px 1px 0; color: var(--muted); font-size: 9px; line-height: 1.45; }
+.site-import-status[data-state='ready'] { color: var(--green); }
+.site-import-status[data-state='working'] { color: var(--amber); }
+.site-import-status[data-state='error'] { color: var(--red); }
+.site-import-status[data-state='warning'] { color: var(--amber); }
+.guide-modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(8,12,18,.64); opacity: 0; pointer-events: none; transition: opacity .2s ease; backdrop-filter: blur(8px); }
+.guide-modal.is-visible { opacity: 1; pointer-events: auto; }
+body.guide-open { overflow: hidden; }
+.guide-sheet { width: min(780px, 100%); max-height: min(720px, calc(100vh - 40px)); overflow: auto; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 30px 90px rgba(0,0,0,.34); transform: translateY(12px); transition: transform .24s cubic-bezier(.22,.8,.24,1); }
+.guide-modal.is-visible .guide-sheet { transform: translateY(0); }
+.guide-header { display: flex; justify-content: space-between; gap: 28px; padding: 25px 27px 20px; border-bottom: 1px solid var(--line); }
+.guide-header h2 { margin: 8px 0 6px; font-size: clamp(28px, 5vw, 42px); }
+.guide-header p { max-width: 550px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.guide-layout { display: grid; grid-template-columns: 160px minmax(0, 1fr); min-height: 360px; }
+.guide-nav { display: grid; align-content: start; gap: 5px; padding: 18px 12px; background: var(--panel-soft); border-right: 1px solid var(--line); }
+.guide-tab { padding: 10px 11px; color: var(--muted); text-align: left; background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; font: 10px var(--mono); }
+.guide-tab:hover, .guide-tab.active { color: var(--text); background: var(--amber-soft); border-color: color-mix(in srgb, var(--amber) 34%, transparent); }
+.guide-tab.active { color: var(--amber); }
+.guide-content { padding: 25px 29px; }
+.guide-panel { display: none; animation: guide-in .22s ease both; }
+.guide-panel.active { display: block; }
+.guide-number { color: var(--amber); font: 9px var(--mono); letter-spacing: .1em; }
+.guide-panel h3 { margin: 9px 0 8px; font-size: 25px; }
+.guide-panel > p { max-width: 550px; margin: 0 0 20px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.guide-list { display: grid; gap: 12px; margin: 0; padding-left: 22px; }
+.guide-list li { padding-left: 5px; color: var(--text); }
+.guide-list li::marker { color: var(--amber); font-family: var(--mono); }
+.guide-list strong, .guide-list span { display: block; }
+.guide-list strong { font-size: 11px; }
+.guide-list span { margin-top: 2px; color: var(--muted); font-size: 10px; }
+.guide-callout { display: grid; gap: 3px; margin-top: 23px; padding: 12px 13px; background: var(--cyan-soft); border: 1px solid color-mix(in srgb, var(--cyan) 26%, transparent); border-radius: 8px; }
+.guide-callout strong { color: var(--cyan); font-size: 10px; }
+.guide-callout span { color: var(--muted); font-size: 10px; line-height: 1.5; }
+.guide-callout code, .guide-list code, .help-grid code { color: var(--text); font: 9px var(--mono); }
+.help-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.help-grid > div { display: grid; gap: 5px; padding: 12px; background: var(--panel-soft); border: 1px solid var(--line); border-radius: 8px; }
+.help-grid strong { color: var(--text); font-size: 10px; }
+.help-grid span { color: var(--muted); font-size: 10px; line-height: 1.45; }
+.guide-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 27px; border-top: 1px solid var(--line); }
+.guide-footer .mono { color: var(--muted-dark); font-size: 8px; }
+.guide-start-button { width: auto; min-height: 36px; padding: 0 15px; }
+@keyframes guide-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 620px) {
+  .guide-modal { padding: 10px; }
+  .guide-sheet { max-height: calc(100vh - 20px); border-radius: 13px; }
+  .guide-header { padding: 20px 18px 16px; }
+  .guide-layout { grid-template-columns: 1fr; }
+  .guide-nav { grid-template-columns: repeat(3, 1fr); padding: 9px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .guide-tab { padding: 8px 5px; text-align: center; font-size: 8px; }
+  .guide-content { padding: 20px 18px; }
+  .guide-panel h3 { font-size: 23px; }
+  .help-grid { grid-template-columns: 1fr; }
+  .guide-footer { align-items: stretch; flex-direction: column; padding: 13px 18px 16px; }
+  .guide-start-button { width: 100%; }
+  .connection-actions { flex-direction: column; }
+}
