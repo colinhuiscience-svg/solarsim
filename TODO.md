@@ -13,3 +13,15 @@
 - On mobile, opening Controls or Technical dashboard uses a real touch-safe backdrop, prevents WebGL canvas gestures from leaking through during drawer animation, supports close-by-backdrop and Escape, and keeps drawer state synchronized with `aria-hidden`/`aria-expanded`.
 - The Total system cost metric includes a clickable printer control that animates an on-screen receipt with manufacturing/equipment cost, installation + BOS, annual and lifetime maintenance, lifecycle total, LCOE, and payback.
 - Manufacturing plus installation reconciles to upfront cost, and lifetime maintenance reconciles to the displayed total lifecycle cost for PV and CSP cases.
+
+
+## 10. Restart the simulation without changing configuration
+- A visible `Restart simulation` action resets elapsed time to zero, stops the run loop, restores Run/Ready labels, refreshes the scene clock, energy counter, crop-cycle state, and telemetry, while preserving all current technology, deployment, panel-count, environment, duration, speed, and economics settings.
+
+
+## 11. Import mapped site photos through WebODM
+- The controls drawer provides a visible site-import button and accepts at least five JPG/PNG/WEBP photos; it explains that WebODM needs overlapping views.
+- The browser sends files to the Sol service without exposing the WebODM token; the service creates a WebODM task, polls its asynchronous status, and returns a normalized `siteModel` after completion.
+- A completed WebODM result shows estimated usable area and panel count, applies those values to SolarSim for review, preserves confidence and source labels, and does not move hardware or claim survey-grade certainty.
+- The WebODM scan path remains digital-model-only and does not attach servo, valve, relay, or other hardware output packets.
+- Missing WebODM configuration, expired authentication, failed tasks, invalid uploads, and timeouts produce readable status/error messages.

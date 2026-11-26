@@ -11,3 +11,8 @@ The online visual research is stored under `references/visual/` and summarized i
 ## Solar Field Journal visual overhaul
 
 The approved redesign preserves the full-screen center WebGL field, PV/CSP behavior, controls, drawers, charts, receipt, CSV export, route, IDs, and persisted simulation settings. The new visual language is a warm humanist scientific journal: DM Serif Display for editorial headings, Manrope for interface copy, and IBM Plex Mono for measurements. Light field mode is the default with mineral paper, ivory surfaces, deep green-black ink, solar ochre, sage, terracotta, and atmospheric blue; dark field mode uses deep olive-black surfaces and softened mineral accents. A stage-level Light/Dark field toggle persists under `solarsim-theme`. Borders, cards, drawer surfaces, stage chrome, metrics, and controls are softened and given more narrative breathing room while preserving the model as the dominant center stage.
+
+
+## WebODM site import integration
+
+The approved integration adds a site-import control to the SolarSim controls drawer. The browser accepts two or more overlapping photos and sends them to the local Sol service. The Sol service holds the WebODM URL, token, and project configuration, creates an asynchronous WebODM task, polls status, downloads DTM/DSM output after completion, and returns a versioned `siteModel` containing dimensions, bounds, terrain grid, confidence, and a consumer-facing panel estimate. SolarSim applies only the reviewable estimate to field area, panel count, surface, and custom coordinates; it keeps the educational-model disclaimer and never exposes the WebODM token in browser code or moves physical hardware.

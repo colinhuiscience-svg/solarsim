@@ -39,8 +39,16 @@
 
         <div class="control-actions">
           <button class="primary-action" id="simulateBtn" type="button"><span class="action-icon">▶</span><span id="simulateLabel">Run simulation</span><span class="key-hint">⌘↵</span></button>
-          <button class="ghost-action" id="resetBtn" type="button">Reset defaults</button>
+          <div class="action-row"><button class="ghost-action" id="restartBtn" type="button">Restart simulation</button><button class="ghost-action" id="resetBtn" type="button">Reset defaults</button></div>
         </div>
+
+        <section class="site-import-block" aria-labelledby="site-import-heading">
+          <div class="section-kicker"><span>00</span><span id="site-import-heading">SITE IMPORT</span><span class="rule"></span></div>
+          <p class="site-import-copy">Use at least five overlapping photos. WebODM will build a mapped surface, then return estimated dimensions and array data for review. This step only updates the digital model; no hardware is connected.</p>
+          <input id="webodmPhotoInput" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" multiple />
+          <button class="site-import-button" id="webodmImportBtn" type="button">Import photos for WebODM scan</button>
+          <p class="site-import-status" id="webodmImportStatus" role="status">WebODM is not connected yet.</p>
+        </section>
 
         <section class="control-block" aria-labelledby="tech-heading">
           <div class="section-kicker"><span>01</span><span id="tech-heading">TECHNOLOGY</span><span class="rule"></span></div>
@@ -104,7 +112,7 @@
         <section class="control-block" aria-labelledby="system-heading">
           <div class="section-kicker"><span>05</span><span id="system-heading">SYSTEM & ECONOMICS</span><span class="rule"></span></div>
           <div class="field-grid two-up">
-            <div><label class="field-label" for="panelCount">Panel count <span class="unit">units</span></label><input id="panelCount" class="number-control" type="number" min="1" max="100000" step="1" value="250" /></div>
+            <div><label class="field-label" for="panelCount"><span id="panelCountLabel">Panel count</span> <span class="unit">units</span></label><input id="panelCount" class="number-control" type="number" min="1" max="100000" step="1" value="250" /></div>
             <div><label class="field-label" for="systemSize">Calculated system size <span class="unit">kW</span></label><input id="systemSize" class="number-control" type="number" min="1" max="10000" step="1" value="100" readonly /></div>
             <div><label class="field-label" for="duration">Simulation duration</label><select id="duration" class="select-control"></select></div>
           </div>

@@ -6,6 +6,7 @@ import {
 } from './model.js';
 import { renderLineChart, renderComparisonBars, renderDonut } from './charts.js';
 import { initScene3D, updateScene3D, zoomScene3D, resetScene3D, getSceneZoom } from './scene3d.js';
+import { initWebODMImport } from './site-import.js';
 
 const $ = (selector) => document.querySelector(selector);
 const state = getInitialSettings();
@@ -52,7 +53,7 @@ function refreshStaticInputs() {
   const values = {
     location: state.location, season: state.season, date: state.date, latitude: state.latitude, longitude: state.longitude,
     weather: state.weather, temperature: state.temperature, wind: state.wind, humidity: state.humidity, soiling: state.soiling,
-    altitude: state.altitude, tilt: state.tilt, azimuth: state.azimuth, azimuthAngle: state.azimuthAngle, trackingMode: state.trackingMode, surface: state.surface, panelCoverage: state.panelCoverage, panelCount: state.panelCount, fieldArea: state.fieldArea, systemSize: state.systemSize,
+    deployment: state.deployment, altitude: state.altitude, tilt: state.tilt, azimuth: state.azimuth, azimuthAngle: state.azimuthAngle, trackingMode: state.trackingMode, surface: state.surface, panelCoverage: state.panelCoverage, panelCount: state.panelCount, fieldArea: state.fieldArea, systemSize: state.systemSize,
     duration: state.duration, speed: state.speed, systemLoss: state.systemLoss, tariff: state.tariff, carbon: state.carbon, household: state.household
   };
   Object.entries(values).forEach(([id, value]) => { const element = $(`#${id}`); if (element) element.value = value; });
@@ -63,12 +64,14 @@ function refreshStaticInputs() {
   $('#tiltValue').textContent = `${state.tilt}°`;
   $('#systemLossValue').textContent = `${state.systemLoss}%`;
   $('#panelCoverageValue').textContent = `${state.panelCoverage}%`;
+  $('#panelCountLabel').textContent = state.deployment === 'csp' ? 'Mirror count' : 'Panel count';
+  $('#panelCount').setAttribute('aria-label', state.deployment === 'csp' ? 'CSP mirror count' : 'Solar panel count');
   $('#customLocation').classList.toggle('hidden', state.location !== 'custom');
   $('#specificDateWrap').classList.toggle('hidden', state.season !== 'specific');
   $('#customAzimuth').classList.toggle('hidden', state.azimuth !== 'custom');
   $('#trackingNote').textContent = TRACKING_MODES[state.trackingMode || 'fixed']?.note || '';
   const cspMode = state.deployment === 'csp';
-  ['panelCount', 'panelCoverage', 'trackingMode'].forEach((id) => { const element = $(`#${id}`); if (element) { element.disabled = cspMode; element.closest('.field-wrap, .field-grid')?.classList.toggle('csp-disabled', cspMode); } });
+  ['panelCoverage', 'trackingMode'].forEach((id) => { const element = $(`#${id}`); if (element) { element.disabled = cspMode; element.closest('.field-wrap, .field-grid')?.classList.toggle('csp-disabled', cspMode); } });
 }
 
 function renderTechnologyOptions() {
@@ -114,7 +117,7 @@ function renderDeploymentOptions() {
     $('#waterType').value = state.waterType;
     $('#waterType').addEventListener('change', (event) => { state.waterType = event.target.value; saveSettings(state); render(); });
   } else if (state.deployment === 'csp') {
-    target.innerHTML = `<div class="conditional-panel csp-panel"><strong>CSP THERMAL SYSTEM / PV CONTROLS OFF</strong><p>CSP uses mirrors, a receiver, and a thermal power block—not photovoltaic panels. Panel count, panel coverage, and PV technology cards are disabled while this mode is active.</p><label class="field-label" for="cspArrangement">Mirror arrangement</label><select id="cspArrangement" class="select-control">${Object.values(CSP_ARRANGEMENTS).map((item) => `<option value="${item.id}">${item.name}</option>`).join('')}</select><p id="cspArrangementNote" class="conditional-subnote"></p><label class="field-label" for="storage">Thermal storage</label><select id="storage" class="select-control"><option value="0">None</option><option value="4">4 hours</option><option value="8">8 hours</option></select></div>`;
+    target.innerHTML = `<div class="conditional-panel csp-panel"><strong>CSP THERMAL SYSTEM / PV CONTROLS OFF</strong><p>CSP uses mirrors, a receiver, and a thermal power block—not photovoltaic panels. The count control above now sets the number of heliostat mirrors; PV coverage and tracking controls are inactive.</p><label class="field-label" for="cspArrangement">Mirror arrangement</label><select id="cspArrangement" class="select-control">${Object.values(CSP_ARRANGEMENTS).map((item) => `<option value="${item.id}">${item.name}</option>`).join('')}</select><p id="cspArrangementNote" class="conditional-subnote"></p><label class="field-label" for="storage">Thermal storage</label><select id="storage" class="select-control"><option value="0">None</option><option value="4">4 hours</option><option value="8">8 hours</option></select></div>`;
     $('#cspArrangement').value = state.cspArrangement || 'tower';
     $('#cspArrangementNote').textContent = CSP_ARRANGEMENTS[state.cspArrangement || 'tower'].note;
     $('#cspArrangement').addEventListener('change', (event) => { state.cspArrangement = event.target.value; saveSettings(state); render(); });
@@ -147,6 +150,7 @@ function bindStaticEvents() {
   });
   $('#deployment').addEventListener('change', (event) => { state.deployment = event.target.value; saveSettings(state); render(); });
   $('#resetBtn').addEventListener('click', () => { Object.assign(state, DEFAULT_SETTINGS, { selectedTechs: [...DEFAULT_SETTINGS.selectedTechs] }); simulation.elapsedHours = 0; simulation.running = false; saveSettings(state); render(); showToast('Defaults restored.'); });
+  $('#restartBtn').addEventListener('click', restartSimulation);
   $('#simulateBtn').addEventListener('click', toggleSimulation);
   $('#stageSimulateBtn').addEventListener('click', toggleSimulation);
   $('#openControlsBtn').addEventListener('click', () => toggleDrawer('controls'));
@@ -229,10 +233,11 @@ function updateScene() {
   $('#sceneClock').textContent = `${String(roundedHour).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
   $('#sceneStatus').textContent = simulation.running ? 'MODEL RUNNING' : progress >= 1 ? 'HORIZON COMPLETE' : 'MODEL READY';
   const surface = currentResult.deployment.surface || state.surface || 'flat';
-  const sceneMode = currentResult.deploymentId === 'csp' ? `${CSP_ARRANGEMENTS[state.cspArrangement || 'tower'].short} · ${state.storage}h storage` : `${surface} · ${formatNumber(state.panelCount)} panels`;
+  const sceneMode = currentResult.deploymentId === 'csp' ? `${CSP_ARRANGEMENTS[state.cspArrangement || 'tower'].short} · ${formatNumber(state.panelCount)} mirrors · ${state.storage}h storage` : `${surface} · ${formatNumber(state.panelCount)} panels`;
   $('#sceneConfig').textContent = currentResult.deploymentId === 'csp' ? `${sceneMode} · mirrors only` : `${currentResult.technology.short} · ${sceneMode}`;
   $('#sceneReadout').textContent = currentResult.deploymentId === 'csp' ? 'CSP thermal system' : currentResult.technology.short;
-  $('#sceneLocation').textContent = currentResult.deploymentId === 'csp' ? `${state.cspArrangement || 'tower'} arrangement · DNI receiver model` : `${surface} · ${formatNumber(currentResult.coverageArea)} m² active coverage`;
+  const siteNote = state.siteModel?.webodm?.taskId ? ` · WebODM ${Math.round((state.siteModel.site?.confidence || 0) * 100)}% confidence` : '';
+  $('#sceneLocation').textContent = currentResult.deploymentId === 'csp' ? `${state.cspArrangement || 'tower'} arrangement · ${formatNumber(state.panelCount)} mirrors · DNI receiver model` : `${state.siteModel?.terrain?.heightsM?.length === 64 ? 'WebODM mapped terrain · ' : ''}${surface} · ${formatNumber(currentResult.coverageArea)} m² active coverage${siteNote}`;
   const cumulative = cumulativeEnergyAtElapsed();
   $('#sceneEnergy').textContent = formatEnergy(cumulative);
   $('#sceneMetaphor').textContent = energyMetaphor(cumulative);
@@ -245,6 +250,37 @@ function setupSceneInteractions() {
   $('#zoomInBtn').addEventListener('click', () => { zoomScene3D(1); updateScene(); });
   $('#zoomOutBtn').addEventListener('click', () => { zoomScene3D(-1); updateScene(); });
   $('#zoomResetBtn').addEventListener('click', () => { resetScene3D(); updateScene(); });
+}
+
+function applyWebODMSiteModel(siteModel) {
+  state.siteModel = siteModel;
+  const estimate = siteModel?.estimate || {};
+  const bounds = siteModel?.terrain?.bounds || {};
+  const mappedArea = Number(estimate.usableAreaM2) || (Number(bounds.widthM) * Number(bounds.depthM) * 0.65);
+  if (Number.isFinite(mappedArea) && mappedArea >= 100) state.fieldArea = Math.round(mappedArea);
+  if (Number.isFinite(Number(estimate.panelCount)) && Number(estimate.panelCount) > 0) {
+    state.panelCount = Math.round(Number(estimate.panelCount));
+    state.systemSize = Math.max(1, state.panelCount * 0.4);
+  }
+  const surface = siteModel?.terrain?.surface;
+  if (['flat', 'hilly', 'water'].includes(surface)) state.surface = surface;
+  if (siteModel?.site?.latitude != null && siteModel?.site?.longitude != null) {
+    state.location = 'custom';
+    state.latitude = Number(siteModel.site.latitude);
+    state.longitude = Number(siteModel.site.longitude);
+  }
+  saveSettings(state);
+  render();
+  const confidence = Math.round(Number(siteModel?.site?.confidence || 0) * 100);
+  showToast(`WebODM estimate applied for review · ${confidence}% confidence.`);
+}
+
+function setupWebODMImport() {
+  const input = $('#webodmPhotoInput');
+  const button = $('#webodmImportBtn');
+  const status = $('#webodmImportStatus');
+  if (!input || !button || !status) return;
+  initWebODMImport({ input, button, status, onSiteModel: applyWebODMSiteModel, onToast: showToast });
 }
 
 function energyParts(kwh) {
@@ -412,6 +448,20 @@ function toggleSimulation() {
   simulation.raf = requestAnimationFrame(tick);
 }
 
+function restartSimulation() {
+  simulation.running = false;
+  simulation.elapsedHours = 0;
+  simulation.lastFrame = 0;
+  if (simulation.raf) cancelAnimationFrame(simulation.raf);
+  $('#simulateLabel').textContent = 'Run simulation';
+  $('#simulateBtn').querySelector('.action-icon').textContent = '▶';
+  $('#stageSimulateLabel').textContent = 'Run model';
+  $('#stageSimulateIcon').textContent = '▶';
+  updateScene();
+  updateLiveTelemetry();
+  showToast('Simulation restarted from the beginning. Your settings were kept.');
+}
+
 function applyPreset(id) {
   Object.assign(state, getPreset(id));
   simulation.elapsedHours = 0;
@@ -425,7 +475,7 @@ function exportCsv() {
   const rows = [
     ['SolarSim Lab educational estimate'],
     ['Parameter', 'Value'],
-    ['Technology', currentResult.technology.name], ['Deployment', currentResult.deployment.name], ['CSP mirror arrangement', state.deployment === 'csp' ? CSP_ARRANGEMENTS[state.cspArrangement || 'tower'].name : 'n/a'], ['Thermal storage (hours)', state.deployment === 'csp' ? state.storage : 'n/a'], ['Surface', state.surface], ['Panel count', state.deployment === 'csp' ? 'n/a — CSP uses mirrors' : state.panelCount], ['Panel coverage (%)', state.deployment === 'csp' ? 'n/a — CSP uses mirror field' : state.panelCoverage], ['Available field area (m²)', state.fieldArea], ['Location', currentResult.location.name], ['Weather', currentResult.weather.name], ['System size (kW)', state.systemSize], ['Horizon', currentResult.duration.name],
+    ['Technology', currentResult.technology.name], ['Deployment', currentResult.deployment.name], ['CSP mirror arrangement', state.deployment === 'csp' ? CSP_ARRANGEMENTS[state.cspArrangement || 'tower'].name : 'n/a'], ['Thermal storage (hours)', state.deployment === 'csp' ? state.storage : 'n/a'], ['Surface', state.surface], ['Panel / mirror count', state.panelCount], ['Panel coverage (%)', state.deployment === 'csp' ? 'n/a — CSP uses mirror field' : state.panelCoverage], ['Available field area (m²)', state.fieldArea], ['Location', currentResult.location.name], ['Weather', currentResult.weather.name], ['System size (kW)', state.systemSize], ['Horizon', currentResult.duration.name],
     [], ['Metric', 'Value'], ['Generated energy at current simulation time (kWh)', Math.round(cumulativeEnergyAtElapsed())], ['Power metaphor', energyMetaphor(cumulativeEnergyAtElapsed())], ['Lifetime energy (kWh)', Math.round(currentResult.lifetimeEnergy)], ['Average annual energy (kWh)', Math.round(currentResult.averageAnnual)], ['Final efficiency (%)', (currentResult.finalEfficiency * 100).toFixed(2)], ['Total system cost incl. O&M (USD)', Math.round(currentResult.totalCost)], ['Upfront system cost (USD)', Math.round(currentResult.upfrontCost)], ['Lifetime O&M (USD)', Math.round(currentResult.lifetimeOpex)], ['Cost per watt (USD/W)', currentResult.costPerW.toFixed(3)], ['LCOE (USD/kWh)', currentResult.lcoe.toFixed(4)], ['Simple payback (years)', currentResult.payback.toFixed(2)], ['Capacity factor (%)', (currentResult.capacityFactor * 100).toFixed(2)], ['CO2 avoided (kg)', Math.round(currentResult.co2)], ['Equivalent households', currentResult.households.toFixed(2)],
     [], ['Comparison technology', 'Lifetime energy (kWh)', 'LCOE (USD/kWh)', 'Final degradation loss (%)'],
     ...comparisonResults.map((item) => [item.technology.name, Math.round(item.lifetimeEnergy), item.lcoe.toFixed(4), ((1 - item.finalDegradation) * 100).toFixed(2)])
@@ -444,4 +494,5 @@ function showToast(message) {
 applyTheme();
 initializeControls();
 setupSceneInteractions();
+setupWebODMImport();
 render();

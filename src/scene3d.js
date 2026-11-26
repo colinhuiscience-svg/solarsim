@@ -18,6 +18,7 @@ let isInteracting = false;
 let sceneDirty = false;
 let renderScheduled = false;
 let renderTick = null;
+let lastFitSpan = 0;
 const gltfLoader = new GLTFLoader();
 const assetTemplates = {};
 const clock = new THREE.Clock();
@@ -28,20 +29,24 @@ const COLORS = {
   steelDark: 0x293642,
   mirror: 0xb9c8c5,
   mirrorBright: 0xeaf2e6,
-  pv: 0x102b48,
-  pvAlt: 0x163d5e,
+  pv: 0x17496d,
+  pvAlt: 0x285a7d,
   cyan: 0x63d6df,
   amber: 0xf6b73c,
   green: 0x71d39d,
-  ground: 0x0b201c,
+  ground: 0x5c7657,
+  groundDark: 0x486248,
+  sand: 0xb99a69,
+  sandDark: 0x9b7c50,
+  sandLight: 0xd2b982,
   water: 0x0d4050
 };
 
 const mat = (color, roughness = .45, metalness = .15, emissive = 0, emissiveIntensity = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness, emissive, emissiveIntensity });
-const materials = {
-  frame: mat(COLORS.steelDark, .28, .78), steel: mat(COLORS.steel, .32, .82), mirror: mat(COLORS.mirror, .12, .88), mirrorBright: mat(COLORS.mirrorBright, .08, .92),
+  const materials = {
+  frame: mat(COLORS.steelDark, .28, .78), steel: mat(COLORS.steel, .32, .82), mirror: mat(COLORS.mirror, .12, .88), mirrorBright: mat(COLORS.mirrorBright, .08, .92), crop: mat(0x6d9c55, .9, 0),
   cell: mat(COLORS.pv, .2, .36), cellAlt: mat(COLORS.pvAlt, .22, .4), cyan: mat(COLORS.cyan, .28, .35, COLORS.cyan, .12), ground: mat(COLORS.ground, .96, 0), water: mat(COLORS.water, .18, .1),
-  amber: mat(COLORS.amber, .25, .2, COLORS.amber, .8), black: mat(0x070b10, .62, .15), pipe: mat(0x5e6e74, .25, .75), hot: mat(0xff7548, .3, .25, 0xff321e, .55)
+  amber: mat(COLORS.amber, .25, .2, COLORS.amber, .8), black: mat(0x070b10, .62, .15), pipe: mat(0x5e6e74, .25, .75), hot: mat(0xff7548, .3, .25, 0xff321e, .55), sand: mat(COLORS.sand, .98, 0), sandDark: mat(COLORS.sandDark, 1, 0), sandLight: mat(COLORS.sandLight, .96, 0), path: mat(0x7d6b50, .98, 0)
 };
 
 function mesh(geometry, material, name = '') { const object = new THREE.Mesh(geometry, material); object.name = name; object.castShadow = true; object.receiveShadow = true; return object; }
@@ -117,56 +122,165 @@ function replaceWorld(nextField) {
   oldMaterials.forEach((material) => { if (!nextMaterials.has(material) && !protectedResources.has(material) && !Object.values(materials).includes(material)) material.dispose(); });
 }
 
-function createGround(surface) {
+function createGround(surface, width = 32, depth = 24, desert = false) {
   const group = new THREE.Group(); group.name = 'site surface';
+  const terrainMaterial = desert ? materials.sand : surface === 'water' ? materials.water : materials.ground;
+  const horizon = new THREE.Mesh(new THREE.PlaneGeometry(width * 8, depth * 8), terrainMaterial);
+  horizon.name = 'extended landscape floor'; horizon.rotation.x = -Math.PI / 2; horizon.position.y = -.58; horizon.receiveShadow = false; horizon.castShadow = false; group.add(horizon);
   if (surface === 'water') {
-    const water = box(32, .18, 24, materials.water, 'water surface'); water.position.y = -.35; group.add(water);
-    for (let i = -12; i <= 12; i += 2) { const ripple = box(28, .012, .012, mat(0x63d6df, .3, .1, 0x153b4a, .2), 'water ripple'); ripple.position.set(0, -.25, i); group.add(ripple); }
+    const water = box(width, .18, depth, materials.water, 'water surface'); water.position.y = -.35; group.add(water);
+    for (let i = -Math.floor(depth / 2); i <= depth / 2; i += 2) { const ripple = box(width * .9, .012, .012, mat(0x63d6df, .3, .1, 0x153b4a, .2), 'water ripple'); ripple.position.set(0, -.25, i); group.add(ripple); }
   } else {
-    const ground = box(32, .28, 24, materials.ground, `${surface} ground`); ground.position.y = -.42; group.add(ground);
-    if (surface === 'hilly') { for (let i = -12; i <= 12; i += 2) { const ridge = box(30, .18, .8, materials.ground, 'terrain contour'); ridge.position.set(0, -.16 + Math.abs(i) * .008, i); ridge.rotation.x = .08 * Math.sin(i); group.add(ridge); } }
+    const ground = box(width, .28, depth, desert ? materials.sand : materials.ground, `${surface} ground`); ground.position.y = -.42; group.add(ground);
+    if (desert) addDesertVariation(group, width, depth);
+    else if (surface === 'hilly') { for (let i = -Math.floor(depth / 2); i <= depth / 2; i += 2) { const ridge = box(width * .94, .18, .8, materials.groundDark, 'terrain contour'); ridge.position.set(0, -.16 + Math.abs(i) * .008, i); ridge.rotation.x = .08 * Math.sin(i); group.add(ridge); } }
   }
-  addAtmosphere(group, surface);
+  addAtmosphere(group, surface, width, depth, desert);
   return group;
 }
 
-function addAtmosphere(group, surface) {
-  if (surface === 'water') return;
+function addDesertVariation(group, width, depth) {
+  const patchGeometry = new THREE.CircleGeometry(1, 8);
+  const patches = new THREE.InstancedMesh(patchGeometry, materials.sandDark, 18);
+  const dunes = new THREE.InstancedMesh(new THREE.BoxGeometry(3.2, .08, .8), materials.sandLight, 10);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < 18; i += 1) { dummy.position.set((((i * 37) % 100) / 100 - .5) * width * .9, -.26, (((i * 53) % 100) / 100 - .5) * depth * .9); dummy.rotation.x = -Math.PI / 2; dummy.scale.setScalar(.7 + (i % 4) * .22); dummy.updateMatrix(); patches.setMatrixAt(i, dummy.matrix); }
+  for (let i = 0; i < 10; i += 1) { dummy.position.set((((i * 47) % 100) / 100 - .5) * width * .84, -.18, (((i * 61) % 100) / 100 - .5) * depth * .84); dummy.rotation.y = i * .53; dummy.scale.set(.7 + (i % 3) * .2, 1, .7 + (i % 2) * .3); dummy.updateMatrix(); dunes.setMatrixAt(i, dummy.matrix); }
+  patches.instanceMatrix.needsUpdate = true; dunes.instanceMatrix.needsUpdate = true; group.add(patches, dunes);
+}
+
+function addAtmosphere(group, surface, width, depth, desert = false) {
+  if (surface === 'water' || desert) return;
   const grass = new THREE.InstancedMesh(new THREE.ConeGeometry(.08, .48, 4), mat(0x547b57, .92, 0), 120);
   const flower = new THREE.InstancedMesh(new THREE.SphereGeometry(.075, 6, 4), mat(0xd99175, .8, 0, 0xd99175, .05), 18);
   const stone = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.16, 0), mat(0x7c8278, .95, 0), 26);
   const dummy = new THREE.Object3D();
-  for (let i = 0; i < 120; i += 1) { const x = ((i * 17) % 300) / 10 - 15; const z = ((i * 29) % 220) / 10 - 11; dummy.position.set(x, -.16, z); dummy.rotation.y = i * .71; dummy.scale.setScalar(.65 + (i % 5) * .08); dummy.updateMatrix(); grass.setMatrixAt(i, dummy.matrix); }
-  for (let i = 0; i < 18; i += 1) { const x = ((i * 31) % 280) / 10 - 14; const z = ((i * 43) % 200) / 10 - 10; dummy.position.set(x, .08, z); dummy.scale.setScalar(.8 + (i % 3) * .12); dummy.updateMatrix(); flower.setMatrixAt(i, dummy.matrix); }
-  for (let i = 0; i < 26; i += 1) { const x = ((i * 23) % 300) / 10 - 15; const z = ((i * 37) % 220) / 10 - 11; dummy.position.set(x, -.22, z); dummy.scale.setScalar(.6 + (i % 4) * .15); dummy.updateMatrix(); stone.setMatrixAt(i, dummy.matrix); }
+  for (let i = 0; i < 120; i += 1) { const x = (((i * 17) % 100) / 100 - .5) * width * .92; const z = (((i * 29) % 100) / 100 - .5) * depth * .92; dummy.position.set(x, -.16, z); dummy.rotation.y = i * .71; dummy.scale.setScalar(.65 + (i % 5) * .08); dummy.updateMatrix(); grass.setMatrixAt(i, dummy.matrix); }
+  for (let i = 0; i < 18; i += 1) { const x = (((i * 31) % 100) / 100 - .5) * width * .9; const z = (((i * 43) % 100) / 100 - .5) * depth * .9; dummy.position.set(x, .08, z); dummy.scale.setScalar(.8 + (i % 3) * .12); dummy.updateMatrix(); flower.setMatrixAt(i, dummy.matrix); }
+  for (let i = 0; i < 26; i += 1) { const x = (((i * 23) % 100) / 100 - .5) * width * .9; const z = (((i * 37) % 100) / 100 - .5) * depth * .9; dummy.position.set(x, -.22, z); dummy.scale.setScalar(.6 + (i % 4) * .15); dummy.updateMatrix(); stone.setMatrixAt(i, dummy.matrix); }
   [grass, flower, stone].forEach((meshInstance) => { meshInstance.castShadow = false; meshInstance.receiveShadow = false; group.add(meshInstance); });
+}
+
+export function pvLayout(settings) {
+  const count = Math.max(1, Number(settings.panelCount) || 250);
+  const visual = Math.max(.9, Math.min(2.4, count > 100 ? 2.2 : 4.4));
+  const density = Math.max(.9, Math.min(1.35, 1.35 - Number(settings.panelCoverage || 40) * .0045));
+  const cols = Math.ceil(Math.sqrt(count * 1.45)); const rows = Math.ceil(count / cols);
+  const spacingX = visual * 1.16 * density; const spacingZ = visual * .78 * density; const pathGap = Math.max(.7, visual * .38);
+  const rowZ = Array.from({ length: rows }, (_, row) => row * spacingZ + Math.floor(row / 8) * pathGap);
+  const tilt = THREE.MathUtils.degToRad(Number(settings.tilt) || 23);
+  const panelX = visual * 1.08; const panelZ = Math.abs(Math.cos(tilt) * visual * .62) + Math.abs(Math.sin(tilt) * .095);
+  const arrayWidth = (cols - 1) * spacingX + panelX;
+  const arrayDepth = (rowZ[rows - 1] || 0) + panelZ;
+  const requestedArea = Math.max(100, Number(settings.fieldArea) || 2500);
+  const areaWidth = Math.sqrt(requestedArea) * 1.42; const areaDepth = Math.sqrt(requestedArea) * 1.06;
+  const margin = Math.max(3.5, visual * 1.45);
+  const width = Math.max(arrayWidth + margin * 2, areaWidth);
+  const depth = Math.max(arrayDepth + margin * 2, areaDepth);
+  return { count, visual, density, cols, rows, spacingX, spacingZ, pathGap, rowZ, panelX, panelZ, arrayWidth, arrayDepth, width, depth, margin };
+}
+
+function addAccessPaths(group, layout, surface) {
+  const roadMaterial = surface === 'water' ? mat(0x17627a, .7, .15) : materials.path;
+  const perimeter = box(layout.width - .7, .035, .34, roadMaterial, 'perimeter access path'); perimeter.position.set(0, -.22, layout.depth / 2 - .6); group.add(perimeter);
+  for (let row = 8; row < layout.rows; row += 8) { const z = (layout.rowZ[row - 1] + layout.rowZ[row]) / 2 - layout.arrayDepth / 2; const path = box(layout.arrayWidth + 1.2, .032, layout.pathGap * .78, roadMaterial, 'inter-row access path'); path.position.set(0, -.21, z); group.add(path); }
+}
+
+function createSiteTerrain(settings, layout) {
+  const model = settings.siteModel;
+  const values = model?.terrain?.heightsM;
+  if (!Array.isArray(values) || values.length !== 64) return null;
+  const bounds = model.terrain.bounds || {};
+  const mappedWidth = Number(bounds.widthM);
+  const mappedDepth = Number(bounds.depthM);
+  const width = Number.isFinite(mappedWidth) && mappedWidth > 1 ? Math.min(layout.width - 2, mappedWidth) : layout.width * .86;
+  const depth = Number.isFinite(mappedDepth) && mappedDepth > 1 ? Math.min(layout.depth - 2, mappedDepth) : layout.depth * .86;
+  const numeric = values.map((value) => Number(value) || 0);
+  const min = Math.min(...numeric);
+  const max = Math.max(...numeric);
+  const heightScale = Math.min(2.6, Math.max(.35, (max - min) * 1.8));
+  const vertices = [];
+  const colors = [];
+  const indices = [];
+  const terrainColor = new THREE.Color(0x8baa72);
+  const terrainHighlight = new THREE.Color(0xc6cf8c);
+  for (let row = 0; row < 8; row += 1) {
+    for (let col = 0; col < 8; col += 1) {
+      const value = numeric[row * 8 + col];
+      const normalized = max > min ? (value - min) / (max - min) : .2;
+      vertices.push((col / 7 - .5) * width, -.18 + normalized * heightScale, (row / 7 - .5) * depth);
+      const color = terrainColor.clone().lerp(terrainHighlight, normalized * .55);
+      colors.push(color.r, color.g, color.b);
+    }
+  }
+  for (let row = 0; row < 7; row += 1) for (let col = 0; col < 7; col += 1) {
+    const a = row * 8 + col; const b = a + 1; const c = a + 8; const d = c + 1;
+    indices.push(a, c, b, b, c, d);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices); geometry.computeVertexNormals();
+  const terrain = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .94, metalness: 0 }));
+  terrain.name = 'WebODM reconstructed terrain surface'; terrain.receiveShadow = true;
+  const siteLayer = new THREE.Group(); siteLayer.name = 'WebODM mapped site'; siteLayer.add(terrain);
+  const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(width, .02, depth)), new THREE.LineBasicMaterial({ color: 0xe6c879, transparent: true, opacity: .7 }));
+  outline.position.y = -.16; outline.name = 'WebODM survey boundary'; siteLayer.add(outline);
+  return siteLayer;
 }
 
 function createPVField(settings, result) {
   const field = new THREE.Group(); field.name = 'detailed PV field';
   const surface = result.deployment.surface || settings.surface || 'flat';
-  field.add(createGround(surface));
+  const layout = pvLayout(settings);
+  field.add(createGround(surface, layout.width, layout.depth));
+  const siteTerrain = createSiteTerrain(settings, layout);
+  if (siteTerrain) field.add(siteTerrain);
+  addAccessPaths(field, layout, surface);
   const kind = settings.technology === 'tandem' || settings.technology === 'longi' ? 'tandem' : settings.technology;
-  const count = Math.max(1, Number(settings.panelCount) || 250);
-  const visual = Math.max(.9, Math.min(2.4, count > 100 ? 2.2 : 4.4));
-  const cols = Math.ceil(Math.sqrt(count * 1.45)); const rows = Math.ceil(count / cols);
-  const spacingX = visual * 1.16; const spacingZ = visual * .78;
+  const { count, visual, cols, rows, spacingX, spacingZ, rowZ } = layout;
   const panelGeometry = new THREE.BoxGeometry(visual, .075, visual * .54);
   const frameGeometry = new THREE.BoxGeometry(visual * 1.08, .095, visual * .62);
   const panelMaterial = kind === 'tandem' ? materials.cellAlt : materials.cell;
   const panels = new THREE.InstancedMesh(panelGeometry, panelMaterial, count);
   const frames = new THREE.InstancedMesh(frameGeometry, materials.frame, count);
   const dummy = new THREE.Object3D(); const tilt = THREE.MathUtils.degToRad(Number(settings.tilt) || 23);
-  const trackers = []; const offsetX = (cols - 1) * spacingX / 2; const offsetZ = (rows - 1) * spacingZ / 2;
+  const trackers = []; const offsetX = (cols - 1) * spacingX / 2; const offsetZ = ((rowZ[rows - 1] || 0) - rowZ[0]) / 2;
   for (let i = 0; i < count; i += 1) {
-    const x = (i % cols) * spacingX - offsetX; const z = Math.floor(i / cols) * spacingZ - offsetZ;
+    const x = (i % cols) * spacingX - offsetX; const z = rowZ[Math.floor(i / cols)] - offsetZ;
     dummy.position.set(x, settings.deployment === 'agri' ? 1.35 : .45, z); dummy.rotation.x = -tilt; dummy.updateMatrix(); panels.setMatrixAt(i, dummy.matrix); frames.setMatrixAt(i, dummy.matrix); trackers.push({ x, y: dummy.position.y, z, tilt });
   }
   panels.instanceMatrix.needsUpdate = true; frames.instanceMatrix.needsUpdate = true; panels.castShadow = false; panels.receiveShadow = false; frames.castShadow = false; frames.receiveShadow = false;
-  field.add(panels, frames); field.userData.trackers = { panels, frames, items: trackers, mode: settings.trackingMode || 'fixed', count };
+  field.add(panels, frames); field.userData.trackers = { panels, frames, items: trackers, mode: settings.trackingMode || 'fixed', count }; field.userData.mapBounds = layout;
   if (settings.deployment === 'floating') { const raft = box(Math.max(18, cols * spacingX), .22, Math.max(12, rows * spacingZ), mat(0x167387, .25, .3), 'HDPE float pontoon'); raft.position.y = -.3; field.add(raft); }
-  if (settings.deployment === 'agri') { const canopy = box(Math.max(18, cols * spacingX), .06, Math.max(12, rows * spacingZ), materials.steel, 'agrivoltaic elevated canopy'); canopy.position.y = .15; field.add(canopy); }
+  if (settings.deployment === 'agri') {
+    const roofWidth = Math.max(18, cols * spacingX); const roofDepth = Math.max(12, rows * spacingZ);
+    const canopy = box(roofWidth, .06, roofDepth, materials.steel, 'agrivoltaic elevated canopy'); canopy.position.y = .15; field.add(canopy);
+    const roofOffsetZ = ((rowZ[rows - 1] || 0) - rowZ[0]) / 2;
+    for (let row = 0; row < rows; row += 2) { const rail = box(roofWidth + .4, .08, .1, materials.steelDark, 'elevated roof rail'); rail.position.set(0, 1.16, rowZ[row] - roofOffsetZ); field.add(rail); }
+    for (const x of [-roofWidth / 2 + .6, roofWidth / 2 - .6]) for (let row = 0; row < rows; row += 2) { const post = cylinder(.045, 1.18, materials.steelDark, 8, 'agrivoltaic roof support'); post.position.set(x, .58, rowZ[row] - roofOffsetZ); field.add(post); }
+    const cropRows = Math.max(4, Math.min(16, Math.floor(rows / 2))); const cropsPerRow = Math.max(8, Math.min(80, Math.ceil(cols * .9))); const cropCount = cropRows * cropsPerRow;
+    const crops = new THREE.InstancedMesh(new THREE.ConeGeometry(.12, .8, 5), materials.crop, cropCount); const cropDummy = new THREE.Object3D(); const baseMatrices = [];
+    for (let row = 0; row < cropRows; row += 1) for (let col = 0; col < cropsPerRow; col += 1) { const x = -roofWidth * .42 + (col / Math.max(1, cropsPerRow - 1)) * roofWidth * .84; const z = -roofDepth * .42 + (row / Math.max(1, cropRows - 1)) * roofDepth * .84; cropDummy.position.set(x, -.02, z); cropDummy.rotation.y = (row + col) * .47; cropDummy.scale.setScalar(.65 + ((row * 3 + col) % 4) * .09); cropDummy.updateMatrix(); crops.setMatrixAt(row * cropsPerRow + col, cropDummy.matrix); baseMatrices.push(cropDummy.matrix.clone()); }
+    crops.instanceMatrix.needsUpdate = true; crops.castShadow = false; crops.receiveShadow = false; crops.name = 'seasonal crop rows'; field.add(crops); field.userData.cropCycle = { crops, baseMatrices, baseCount: cropCount, lastPhase: -1, stage: 'seedling' };
+  }
   return field;
+}
+
+function updateCropCycle(elapsedHours) {
+  const cycle = world?.children.find((child) => child.userData?.cropCycle)?.userData.cropCycle;
+  if (!cycle) return;
+  const phase = (Math.max(0, elapsedHours) % (24 * 90)) / (24 * 90);
+  if (Math.abs(phase - cycle.lastPhase) < .006) return;
+  let growth; let stage;
+  if (phase < .12) { growth = .2 + phase / .12 * .65; stage = 'seedling'; }
+  else if (phase < .62) { growth = .85 + (phase - .12) / .5 * .15; stage = 'growing'; }
+  else if (phase < .78) { growth = 1; stage = 'ready to harvest'; }
+  else if (phase < .88) { growth = 1 - (phase - .78) / .1 * .86; stage = 'harvesting'; }
+  else { growth = .14; stage = 'regrowing'; }
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < cycle.baseCount; i += 1) { cycle.baseMatrices[i].decompose(dummy.position, dummy.quaternion, dummy.scale); dummy.scale.y *= growth; dummy.updateMatrix(); cycle.crops.setMatrixAt(i, dummy.matrix); }
+  cycle.crops.instanceMatrix.needsUpdate = true; cycle.lastPhase = phase; cycle.stage = stage;
 }
 
 function makeHeliostat() {
@@ -180,8 +294,39 @@ function makeHeliostat() {
   return g;
 }
 
+function cspLayout(mirrorCount) {
+  const radius = 4 + Math.sqrt(Math.max(1, mirrorCount) / 28) * 2.5;
+  return { radius, width: Math.max(32, radius * 2 + 7), depth: Math.max(24, radius * 2 + 7) };
+}
+
+function cspMirrorPosition(index, count, radius) {
+  const fraction = (index + .5) / Math.max(1, count);
+  const ringRadius = 2.6 + Math.sqrt(fraction) * radius;
+  const angle = index * 2.399963;
+  return { x: Math.cos(angle) * ringRadius, z: Math.sin(angle) * ringRadius, rotation: -angle + Math.PI / 2 };
+}
+
+function addCSPMirrorField(field, count, radius, template) {
+  const sampleCount = Math.min(8, count);
+  for (let i = 0; i < sampleCount; i += 1) {
+    const position = cspMirrorPosition(i, count, radius); const mirror = template.clone(true);
+    mirror.position.set(position.x, 0, position.z); mirror.rotation.y = position.rotation; mirror.rotation.x = -.15; field.add(mirror);
+  }
+  const remaining = count - sampleCount;
+  if (remaining <= 0) return;
+  const mirrors = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, .045, 1.25), materials.mirrorBright, remaining);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < remaining; i += 1) { const position = cspMirrorPosition(i + sampleCount, count, radius); dummy.position.set(position.x, 1.02, position.z); dummy.rotation.set(-.15, position.rotation, 0); dummy.updateMatrix(); mirrors.setMatrixAt(i, dummy.matrix); }
+  mirrors.instanceMatrix.needsUpdate = true; mirrors.castShadow = false; mirrors.receiveShadow = false; mirrors.name = 'CSP mirror count instances'; field.add(mirrors);
+}
+
 function createCSPField(settings) {
-  const field = new THREE.Group(); field.name = 'detailed CSP thermal field'; field.add(createGround(settings.surface || 'flat'));
+  const desert = settings.location === 'dubai';
+  const terrain = desert ? 'desert' : (settings.surface || 'flat');
+  const mirrorCount = Math.max(1, Math.round(Number(settings.panelCount) || 250));
+  const layout = cspLayout(mirrorCount);
+  const field = new THREE.Group(); field.name = 'detailed CSP thermal field'; field.add(createGround(terrain, layout.width, layout.depth, desert));
+  field.userData.mapBounds = { width: layout.width, depth: layout.depth, margin: 4 }; field.userData.mirrorCount = mirrorCount;
   const arrangement = settings.cspArrangement || 'tower';
   if (arrangement === 'tower') {
     const tower = new THREE.Group(); tower.name = 'central receiver tower';
@@ -192,7 +337,7 @@ function createCSPField(settings) {
     const importedTower = cloneAsset('tower', 8, 'detailed imported CSP tower');
     field.add(importedTower || tower);
     const heliostat = cloneAsset('heliostat', 2.2, 'detailed imported heliostat') || makeHeliostat();
-    for (let i = 0; i < 28; i += 1) { const a = (i / 28) * Math.PI * 2; const radius = 4 + (i % 3) * 1.4; const h = heliostat.clone(true); h.position.set(Math.cos(a) * radius, 0, Math.sin(a) * radius); h.rotation.y = -a + Math.PI / 2; h.rotation.x = -.15 + Math.sin(a) * .04; field.add(h); }
+    addCSPMirrorField(field, mirrorCount, layout.radius, heliostat);
   } else if (arrangement === 'trough') {
     for (let r = 0; r < 4; r += 1) { const row = new THREE.Group(); row.position.z = (r - 1.5) * 2.5; for (let i = -2; i <= 2; i += 1) { const trough = new THREE.Group(); trough.position.x = i * 3.2; for (let s = -2; s <= 2; s += 1) { const strip = box(1.4, .035, .52, materials.mirror, 'curved trough mirror segment'); strip.position.y = Math.abs(s) * .05; strip.rotation.z = s * .12; trough.add(strip); } const receiver = cylinder(.065, 1.6, materials.hot, 14, 'trough receiver tube'); receiver.rotation.z = Math.PI / 2; receiver.position.y = .42; trough.add(receiver); const support = cylinder(.045, .7, materials.steel, 10, 'trough support'); support.position.y = -.25; trough.add(support); row.add(trough); } field.add(row); }
   } else if (arrangement === 'fresnel') {
@@ -209,7 +354,14 @@ function createCSPField(settings) {
 function buildWorld(settings, result) {
   const field = result.deploymentId === 'csp' ? createCSPField(settings) : createPVField(settings, result);
   replaceWorld(field);
-  activeMode = result.deploymentId === 'csp' ? `csp-${settings.cspArrangement || 'tower'}` : `${settings.deployment}-${settings.technology}-${settings.panelCount}-${settings.panelCoverage}-${settings.fieldArea}-${settings.surface}-${settings.trackingMode || 'fixed'}-${settings.tilt}`;
+  const bounds = field.userData.mapBounds || { width: 32, depth: 24 };
+  const span = Math.max(bounds.width, bounds.depth);
+  if (!lastFitSpan || Math.abs(span - lastFitSpan) / lastFitSpan > .12) {
+    const distance = Math.max(13, span * .72);
+    camera.position.set(distance * .82, distance * .58, distance * .92);
+    controls.target.set(0, .55, 0); controls.minDistance = 7; controls.maxDistance = Math.max(96, span * 1.65); scene.fog.near = Math.max(28, span * .28); scene.fog.far = Math.max(240, span * 2.2); camera.far = Math.max(500, controls.maxDistance * 2.5); camera.updateProjectionMatrix(); controls.update(); lastFitSpan = span;
+  }
+  activeMode = result.deploymentId === 'csp' ? `csp-${settings.cspArrangement || 'tower'}-${settings.location}-${settings.surface}-${settings.panelCount}` : `${settings.deployment}-${settings.technology}-${settings.panelCount}-${settings.panelCoverage}-${settings.fieldArea}-${settings.surface}-${settings.trackingMode || 'fixed'}-${settings.tilt}`;
 }
 
 function updatePanelTracking(hours) {
@@ -239,14 +391,14 @@ function animateSun(hours) {
 }
 
 function createSky() {
-  const sky = mesh(new THREE.SphereGeometry(55, 16, 8), new THREE.MeshBasicMaterial({ color: 0x9db7c2, side: THREE.BackSide, fog: false }), 'low-cost atmospheric sky');
+  const sky = mesh(new THREE.SphereGeometry(480, 32, 16), new THREE.MeshBasicMaterial({ color: 0x9db7c2, side: THREE.BackSide, fog: false }), 'low-cost atmospheric sky');
   sky.renderOrder = -10; scene.add(sky);
 }
 
 export function initScene3D(element) {
   canvas = element;
-  scene = new THREE.Scene(); scene.background = new THREE.Color(0x0e1c2d); scene.fog = new THREE.Fog(0x0e1c2d, 18, 42);
-  camera = new THREE.PerspectiveCamera(36, 1, .1, 100); camera.position.set(14, 10, 16);
+  scene = new THREE.Scene(); scene.background = new THREE.Color(0x9db7c2); scene.fog = new THREE.Fog(0x9db7c2, 28, 240);
+  camera = new THREE.PerspectiveCamera(36, 1, .1, 500); camera.position.set(14, 10, 16);
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'low-power' }); renderer.setPixelRatio(Math.min(1, window.devicePixelRatio || 1)); renderer.shadowMap.enabled = false; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.dampingFactor = .11; controls.rotateSpeed = .42; controls.panSpeed = .62; controls.zoomSpeed = .72; controls.enablePan = true; controls.screenSpacePanning = true; controls.minDistance = 7; controls.maxDistance = 32; controls.maxPolarAngle = Math.PI * .48; controls.target.set(0, .8, 0);
   controls.touches.ONE = THREE.TOUCH.ROTATE; controls.touches.TWO = THREE.TOUCH.DOLLY_PAN; canvas.draggable = false; canvas.style.touchAction = 'none';
@@ -271,7 +423,7 @@ export function initScene3D(element) {
 }
 
 function resize() { if (!renderer || !canvas) return; const rect = canvas.parentElement.getBoundingClientRect(); renderer.setSize(rect.width, rect.height, false); camera.aspect = rect.width / Math.max(rect.height, 1); camera.updateProjectionMatrix(); renderer.render(scene, camera); renderScheduled = false; }
-export function updateScene3D(settings, result, elapsedHours) { if (!world || !result) return; currentSettings = settings; currentResult = result; const mode = result.deploymentId === 'csp' ? `csp-${settings.cspArrangement || 'tower'}` : `${settings.deployment}-${settings.technology}-${settings.panelCount}-${settings.panelCoverage}-${settings.fieldArea}-${settings.surface}-${settings.trackingMode || 'fixed'}-${settings.tilt}`; if (mode !== activeMode || !world.children.length) buildWorld(settings, result); animateSun(elapsedHours); if (!isInteracting) renderer.render(scene, camera); renderScheduled = false; }
-export function zoomScene3D(direction) { if (!camera) return; camera.position.multiplyScalar(direction > 0 ? .86 : 1.16); camera.position.clampLength(7, 32); }
-export function resetScene3D() { if (!camera || !controls) return; camera.position.set(14, 10, 16); controls.target.set(0, .8, 0); controls.update(); }
+export function updateScene3D(settings, result, elapsedHours) { if (!world || !result) return; currentSettings = settings; currentResult = result; const mode = result.deploymentId === 'csp' ? `csp-${settings.cspArrangement || 'tower'}-${settings.location}-${settings.surface}-${settings.panelCount}` : `${settings.deployment}-${settings.technology}-${settings.panelCount}-${settings.panelCoverage}-${settings.fieldArea}-${settings.surface}-${settings.trackingMode || 'fixed'}-${settings.tilt}`; if (mode !== activeMode || !world.children.length) buildWorld(settings, result); animateSun(elapsedHours); if (settings.deployment === 'agri') updateCropCycle(elapsedHours); if (!isInteracting) renderer.render(scene, camera); renderScheduled = false; }
+export function zoomScene3D(direction) { if (!camera || !controls) return; camera.position.multiplyScalar(direction > 0 ? .86 : 1.16); camera.position.clampLength(7, controls.maxDistance || 96); }
+export function resetScene3D() { if (!camera || !controls) return; const distance = Math.max(13, lastFitSpan * .72); camera.position.set(distance * .82, distance * .58, distance * .92); controls.target.set(0, .55, 0); controls.update(); }
 export function getSceneZoom() { if (!camera) return 100; return Math.round(1600 / camera.position.length()); }

@@ -1,0 +1,137 @@
+from __future__ import annotations
+
+import os
+import json
+import tempfile
+import time
+from pathlib import Path
+
+from flask import Flask, jsonify, request
+from flask_cors import CORS
+from dotenv import load_dotenv
+
+from analysis import analyze_image
+from hardware import build_hardware_packet
+from physics import run_solar_timeseries
+from webodm import WebODMClient, WebODMError, site_model_from_task
+
+load_dotenv()
+
+MAX_UPLOAD_BYTES = int(os.getenv("SOL_MAX_UPLOAD_BYTES", str(100 * 1024 * 1024)))
+ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+MIN_WEBODM_PHOTOS = 5
+MAX_WEBODM_PHOTOS = int(os.getenv("SOL_MAX_WEBODM_PHOTOS", "40"))
+SCAN_COOLDOWN_SECONDS = int(os.getenv("SOL_SCAN_COOLDOWN_SECONDS", "30"))
+_last_scan_by_ip: dict[str, float] = {}
+
+app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
+allowed_origins = [item.strip() for item in os.getenv("SOL_ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",") if item.strip()]
+CORS(app, resources={r"/api/*": {"origins": allowed_origins}})
+
+
+def error_response(message: str, status: int = 400):
+    return jsonify({"status": "error", "message": message}), status
+
+
+@app.errorhandler(413)
+def request_too_large(_error):
+    return error_response(f"Image is larger than the {MAX_UPLOAD_BYTES // (1024 * 1024)} MB upload limit.", 413)
+
+
+@app.get("/api/health")
+def health():
+    return jsonify({"status": "ok", "service": "sol-analysis", "schemaVersion": 1})
+
+
+@app.post("/api/webodm/scan")
+def start_webodm_scan():
+    client_ip = request.remote_addr or "unknown"
+    now = time.monotonic()
+    previous_scan = _last_scan_by_ip.get(client_ip)
+    if previous_scan is not None and now - previous_scan < SCAN_COOLDOWN_SECONDS:
+        retry_after = max(1, int(SCAN_COOLDOWN_SECONDS - (now - previous_scan)))
+        response = error_response(f"Please wait {retry_after} seconds before starting another WebODM scan.", 429)
+        response[0].headers["Retry-After"] = str(retry_after)
+        return response
+    uploads = request.files.getlist("images")
+    if len(uploads) < MIN_WEBODM_PHOTOS:
+        return error_response(f"WebODM needs at least {MIN_WEBODM_PHOTOS} overlapping photos. Select five or more images.")
+    if len(uploads) > MAX_WEBODM_PHOTOS:
+        return error_response(f"Select no more than {MAX_WEBODM_PHOTOS} images per scan.")
+    try:
+        client = WebODMClient()
+        payload = []
+        for upload in uploads:
+            if not upload.filename:
+                continue
+            suffix = Path(upload.filename).suffix.lower()
+            if suffix not in ALLOWED_EXTENSIONS or (upload.mimetype and not upload.mimetype.startswith("image/")):
+                return error_response("WebODM accepts only JPG, PNG, and WEBP image files.")
+            payload.append((upload.filename, upload.read(), upload.mimetype or "application/octet-stream"))
+        if len(payload) < MIN_WEBODM_PHOTOS:
+            return error_response(f"WebODM needs at least {MIN_WEBODM_PHOTOS} valid image files.")
+        options = json.loads(request.form.get("options", "[]")) if request.form.get("options") else []
+        task = client.create_task(payload, options=options)
+        _last_scan_by_ip[client_ip] = now
+        return jsonify({"status": "queued", "taskId": task.get("id"), "projectId": client.project_id, "webodm": task}), 202
+    except (ValueError, WebODMError) as exc:
+        return error_response(str(exc), 503 if isinstance(exc, WebODMError) else 400)
+    except Exception as exc:
+        app.logger.exception("WebODM task creation failed")
+        return error_response(f"WebODM task creation failed: {exc}", 502)
+
+
+@app.get("/api/webodm/scan/<string:task_id>")
+def get_webodm_scan(task_id: str):
+    try:
+        client = WebODMClient()
+        task = client.get_task(task_id)
+        site_model = site_model_from_task(client, task)
+        status = site_model["webodm"]["status"]
+        return jsonify({"status": status, "taskId": task_id, "siteModel": site_model})
+    except WebODMError as exc:
+        return error_response(str(exc), 503)
+    except Exception as exc:
+        app.logger.exception("WebODM task status failed")
+        return error_response(f"WebODM status check failed: {exc}", 502)
+
+
+@app.post("/api/analyze")
+def analyze():
+    upload = request.files.get("image")
+    if upload is None or not upload.filename:
+        return error_response("Send one image file in the multipart field named 'image'.")
+    suffix = Path(upload.filename).suffix.lower()
+    if suffix not in ALLOWED_EXTENSIONS:
+        return error_response("Supported image formats are JPG, PNG, and WEBP.")
+    if upload.mimetype and not upload.mimetype.startswith("image/"):
+        return error_response("The uploaded file must have an image MIME type.")
+
+    try:
+        with tempfile.NamedTemporaryFile(prefix="sol-", suffix=suffix, delete=False) as temp:
+            upload.save(temp)
+            temp_path = Path(temp.name)
+        try:
+            analysis = analyze_image(temp_path)
+        finally:
+            temp_path.unlink(missing_ok=True)
+
+        payload = analysis["siteModel"]
+        start = request.form.get("start", "2026-06-21T00:00:00+08:00")
+        end = request.form.get("end", "2026-06-22T00:00:00+08:00")
+        latitude = float(request.form.get("latitude", payload["site"]["latitude"]))
+        longitude = float(request.form.get("longitude", payload["site"]["longitude"]))
+        solar = run_solar_timeseries(latitude, longitude, start, end, payload["exposure"]["grid8"])
+        payload["exposure"].update(solar)
+        payload["hardware"] = build_hardware_packet(payload)
+        return jsonify({"status": "success", "siteModel": payload})
+    except ValueError as exc:
+        return error_response(str(exc))
+    except Exception as exc:
+        app.logger.exception("Sol analysis failed")
+        return error_response(f"Analysis failed: {exc}", 500)
+
+
+if __name__ == "__main__":
+    app.run(host=os.getenv("SOL_HOST", "127.0.0.1"), port=int(os.getenv("SOL_PORT", "5000")), debug=False)

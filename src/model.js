@@ -109,7 +109,7 @@ export const PRESETS = {
 };
 
 export const DEFAULT_SETTINGS = {
-  technology: 'tandem', deployment: 'standard', cspArrangement: 'tower', trackingMode: 'fixed', location: 'hongkong', season: 'specific', date: '2026-06-21', latitude: 22.3, longitude: 114.2, weather: 'partly', temperature: 28, wind: 4, humidity: 65, soiling: 'medium', altitude: 30, tilt: 23, azimuth: 'south', azimuthAngle: 180, systemSize: 100, panelCount: 250, panelCoverage: 40, fieldArea: 2500, surface: 'flat', duration: 'twentyfive', speed: 'day', systemLoss: 14, tariff: 0.12, carbon: 0.6, household: 4000, coverage: 0.4, waterType: 'reservoir', storage: 4, selectedTechs: ['tandem', 'longi', 'solar', 'perovskite']
+  technology: 'tandem', deployment: 'standard', cspArrangement: 'tower', trackingMode: 'fixed', location: 'hongkong', season: 'specific', date: '2026-06-21', latitude: 22.3, longitude: 114.2, weather: 'partly', temperature: 28, wind: 4, humidity: 65, soiling: 'medium', altitude: 30, tilt: 23, azimuth: 'south', azimuthAngle: 180, systemSize: 100, panelCount: 250, panelCoverage: 40, fieldArea: 2500, surface: 'flat', duration: 'twentyfive', speed: 'day', systemLoss: 14, tariff: 0.12, carbon: 0.6, household: 4000, coverage: 0.4, waterType: 'reservoir', storage: 4, selectedTechs: ['tandem', 'longi', 'solar', 'perovskite'], siteModel: null
 };
 
 export const FORMULAS = [
@@ -229,7 +229,7 @@ function normalizedHorizon(durationDays, lifetime) {
 }
 
 export function calculateSimulation(settings, technologyId = settings.technology) {
-  const normalizedSettings = settings.deployment !== 'csp' && Number(settings.panelCount) > 0 ? { ...settings, systemSize: Number(settings.panelCount) * 0.4 } : settings;
+  const normalizedSettings = Number(settings.panelCount) > 0 ? { ...settings, systemSize: Number(settings.panelCount) * 0.4 } : settings;
   const tech = normalizedSettings.deployment === 'csp' ? CSP_TECH : (TECHNOLOGIES[technologyId] || TECHNOLOGIES.tandem);
   const location = resolveLocation(normalizedSettings);
   const weather = WEATHER[normalizedSettings.weather] || WEATHER.partly;
@@ -278,7 +278,7 @@ export function calculateSimulation(settings, technologyId = settings.technology
   const efficiencyCurve = yearlySeries.map((point) => ({ label: point.label, value: tech.initialEfficiency * temperatureFactor * Math.pow(1 - tech.degradation, Math.max(0, point.year)) * 100 }));
   const powerCurve = baseCurve.map((item) => ({ ...item, power: item.power }));
   return {
-    technologyId, technology: tech, deploymentId: settings.deployment, deployment, location, weather, duration, maxYears, panelCount: normalizedSettings.deployment === 'csp' ? null : Number(normalizedSettings.panelCount) || null, panelCoverage: Number(normalizedSettings.panelCoverage) || 40, fieldArea: Number(normalizedSettings.fieldArea) || 2500, coverageArea: (Number(normalizedSettings.fieldArea) || 2500) * (Number(normalizedSettings.panelCoverage) || 40) / 100, surface: normalizedSettings.surface || 'flat',
+    technologyId, technology: tech, deploymentId: settings.deployment, deployment, location, weather, duration, maxYears, panelCount: Number(normalizedSettings.panelCount) || null, mirrorCount: normalizedSettings.deployment === 'csp' ? Number(normalizedSettings.panelCount) || null : null, panelCoverage: Number(normalizedSettings.panelCoverage) || 40, fieldArea: Number(normalizedSettings.fieldArea) || 2500, coverageArea: (Number(normalizedSettings.fieldArea) || 2500) * (Number(normalizedSettings.panelCoverage) || 40) / 100, surface: normalizedSettings.surface || 'flat',
     dailyEnergy, annualEnergy, lifetimeEnergy, averageAnnual, finalEfficiency, finalDegradation, upfrontCost, manufacturingCost, installationCost, annualOpex, lifetimeOpex, trackingEnergyAnnual, trackingEnergyLifetime, trackingEnergyCost, totalCost,
     costPerW, lcoe, capacityFactor, payback, co2, households, powerCurve, energySeries, cumulativeCurve, degradationCurve, efficiencyCurve,
     peakPower: Math.max(...powerCurve.map((point) => point.power)), peakIrradiance: Math.max(...powerCurve.map((point) => point.irradiance)),
