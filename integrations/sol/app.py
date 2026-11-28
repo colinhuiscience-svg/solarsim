@@ -14,6 +14,7 @@ from analysis import analyze_image
 from hardware import build_hardware_packet
 from physics import run_solar_timeseries
 from webodm import WebODMClient, WebODMError, site_model_from_task
+from weather import WeatherError, get_weather
 
 load_dotenv()
 
@@ -41,12 +42,48 @@ def request_too_large(_error):
 
 @app.get("/api/health")
 def health():
+    configured = bool(os.getenv("WEBODM_URL") and os.getenv("WEBODM_TOKEN") and os.getenv("WEBODM_PROJECT_ID"))
+    webodm = "not_configured"
+    webodm_message = None
+    if configured:
+        try:
+            WebODMClient().check_connection()
+            webodm = "ready"
+        except WebODMError as exc:
+            webodm = "unavailable"
+            webodm_message = str(exc)
     return jsonify({
         "status": "ok",
         "service": "sol-analysis",
         "schemaVersion": 1,
-        "webodmConfigured": bool(os.getenv("WEBODM_URL") and os.getenv("WEBODM_TOKEN")),
+        "webodmConfigured": configured,
+        "webodm": webodm,
+        "webodmMessage": webodm_message,
+        "weather": "available",
+        "weatherProvider": "Open-Meteo forecast/archive",
     })
+
+
+@app.post("/api/weather")
+def weather():
+    """Return a bounded, server-selected weather window for the simulation."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return error_response("Send a JSON object with latitude, longitude, date, and durationDays.")
+    try:
+        return jsonify({"status": "success", "weather": get_weather(payload)})
+    except WeatherError as exc:
+        return error_response(str(exc), 503 if "unavailable" in str(exc).lower() else 400)
+    except Exception:
+        app.logger.exception("Weather retrieval failed")
+        return error_response("Trusted weather data is temporarily unavailable; the educational weather model remains active.", 503)
+
+
+def pair_site_model_with_weather(site_model: dict, weather_payload: dict) -> dict:
+    """Keep WebODM geometry and weather provenance as separate, reviewable fields."""
+    paired = dict(site_model)
+    paired["weather"] = get_weather(weather_payload)
+    return paired
 
 
 @app.post("/api/webodm/scan")
@@ -93,6 +130,12 @@ def get_webodm_scan(task_id: str):
         client = WebODMClient()
         task = client.get_task(task_id)
         site_model = site_model_from_task(client, task)
+        weather_payload = {key: request.args.get(key) for key in ("latitude", "longitude", "date", "durationDays")}
+        if all(value is not None for value in weather_payload.values()):
+            try:
+                site_model = pair_site_model_with_weather(site_model, weather_payload)
+            except WeatherError as exc:
+                site_model["weather"] = {"status": "fallback", "source": "educational_weather_model", "reason": str(exc)}
         status = site_model["webodm"]["status"]
         return jsonify({"status": status, "taskId": task_id, "siteModel": site_model})
     except WebODMError as exc:

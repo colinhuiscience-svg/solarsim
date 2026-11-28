@@ -6,7 +6,7 @@ import {
 } from './model.js';
 import { renderLineChart, renderComparisonBars, renderDonut } from './charts.js';
 import { initScene3D, updateScene3D, zoomScene3D, resetScene3D, getSceneZoom } from './scene3d.js';
-import { initWebODMImport } from './site-import.js';
+import { fetchTrustedWeather, initWebODMImport } from './site-import.js';
 
 const $ = (selector) => document.querySelector(selector);
 const state = getInitialSettings();
@@ -14,6 +14,9 @@ const simulation = { running: false, elapsedHours: 0, lastFrame: 0, raf: null };
 let currentResult;
 let comparisonResults;
 let toastTimer;
+let weatherData = null;
+let weatherRefreshTimer = null;
+let weatherRequestId = 0;
 const themeState = { mode: localStorage.getItem('solarsim-theme') || 'light' };
 
 function applyTheme(mode = themeState.mode) {
@@ -72,6 +75,71 @@ function refreshStaticInputs() {
   $('#trackingNote').textContent = TRACKING_MODES[state.trackingMode || 'fixed']?.note || '';
   const cspMode = state.deployment === 'csp';
   ['panelCoverage', 'trackingMode'].forEach((id) => { const element = $(`#${id}`); if (element) { element.disabled = cspMode; element.closest('.field-wrap, .field-grid')?.classList.toggle('csp-disabled', cspMode); } });
+}
+
+function weatherPayload() {
+  return { latitude: state.latitude, longitude: state.longitude, date: state.date, durationDays: DURATIONS[state.duration]?.days || 1 };
+}
+
+function weatherLabel(weather) {
+  if (weather.status === 'fetched') {
+    const summary = weather.summary || {};
+    const temp = Number.isFinite(Number(summary.temperatureC)) ? `${Math.round(summary.temperatureC)}°C` : 'weather values';
+    return `${weather.sourceLabel} · ${weather.startDate}–${weather.endDate} · ${temp}`;
+  }
+  return `${weather.sourceLabel} · manual conditions remain active`;
+}
+
+function weatherModelKey(summary) {
+  const rain = Number(summary?.precipitationMm || 0);
+  const cloud = Number(summary?.cloudCoverPct || 0);
+  if (rain >= 8) return 'heavyRain';
+  if (rain > 0.3) return 'lightRain';
+  if (cloud >= 85) return 'overcast';
+  if (cloud >= 45) return 'partly';
+  return 'clear';
+}
+
+function setWeatherStatus(text, stateName = 'idle') {
+  const card = $('#weatherSourceCard');
+  if (card) card.dataset.state = stateName;
+  const status = $('#weatherStatus');
+  if (status) status.textContent = text;
+  const button = $('#weatherFetchBtn');
+  if (button) { button.disabled = stateName === 'loading'; button.textContent = stateName === 'loading' ? 'Fetching…' : 'Fetch weather'; }
+}
+
+async function refreshTrustedWeather({ quiet = false } = {}) {
+  const requestId = ++weatherRequestId;
+  setWeatherStatus('Requesting a bounded window from the server-selected weather source…', 'loading');
+  try {
+    const weather = await fetchTrustedWeather(weatherPayload());
+    if (requestId !== weatherRequestId) return weather;
+    weatherData = weather;
+    if (weather.status === 'fetched' && weather.summary) {
+      const summary = weather.summary;
+      if (Number.isFinite(Number(summary.temperatureC))) state.temperature = Math.round(Math.max(-10, Math.min(50, summary.temperatureC)));
+      if (Number.isFinite(Number(summary.windSpeedMs))) state.wind = Math.round(Math.max(0, Math.min(20, summary.windSpeedMs)) * 2) / 2;
+      if (Number.isFinite(Number(summary.relativeHumidityPct))) state.humidity = Math.round(Math.max(0, Math.min(100, summary.relativeHumidityPct)));
+      state.weather = weatherModelKey(summary);
+      saveSettings(state);
+      setWeatherStatus(`${weatherLabel(weather)}${weather.windowCapped ? ' · 30-day representative cap' : ''}`, 'ready');
+      render();
+    } else {
+      setWeatherStatus(`${weatherLabel(weather)} · ${weather.reason}`, 'fallback');
+    }
+    return weather;
+  } catch (error) {
+    if (requestId !== weatherRequestId) return null;
+    setWeatherStatus(error.message || 'Weather unavailable; manual conditions remain active.', 'error');
+    if (!quiet) showToast(error.message || 'Weather unavailable; manual conditions remain active.');
+    return null;
+  }
+}
+
+function scheduleWeatherRefresh() {
+  clearTimeout(weatherRefreshTimer);
+  weatherRefreshTimer = setTimeout(() => refreshTrustedWeather({ quiet: true }), 450);
 }
 
 function renderTechnologyOptions() {
@@ -146,8 +214,10 @@ function bindStaticEvents() {
       updateRangeOutputs();
       saveSettings(state);
       render();
+      if (['location', 'date', 'latitude', 'longitude', 'duration'].includes(id)) scheduleWeatherRefresh();
     });
   });
+  $('#weatherFetchBtn')?.addEventListener('click', () => refreshTrustedWeather());
   $('#deployment').addEventListener('change', (event) => { state.deployment = event.target.value; saveSettings(state); render(); });
   $('#resetBtn').addEventListener('click', () => { Object.assign(state, DEFAULT_SETTINGS, { selectedTechs: [...DEFAULT_SETTINGS.selectedTechs] }); simulation.elapsedHours = 0; simulation.running = false; saveSettings(state); render(); showToast('Defaults restored.'); });
   $('#restartBtn').addEventListener('click', restartSimulation);
@@ -242,7 +312,8 @@ function updateScene() {
   $('#sceneConfig').textContent = currentResult.deploymentId === 'csp' ? `${sceneMode} · mirrors only` : `${currentResult.technology.short} · ${sceneMode}`;
   $('#sceneReadout').textContent = currentResult.deploymentId === 'csp' ? 'CSP thermal system' : currentResult.technology.short;
   const siteNote = state.siteModel?.webodm?.taskId ? ` · WebODM ${Math.round((state.siteModel.site?.confidence || 0) * 100)}% confidence` : '';
-  $('#sceneLocation').textContent = currentResult.deploymentId === 'csp' ? `${state.cspArrangement || 'tower'} arrangement · ${formatNumber(state.panelCount)} mirrors · DNI receiver model` : `${state.siteModel?.terrain?.heightsM?.length === 64 ? 'WebODM mapped terrain · ' : ''}${surface} · ${formatNumber(currentResult.coverageArea)} m² active coverage${siteNote}`;
+  const weatherNote = weatherData?.status === 'fetched' ? ` · ${weatherData.sourceLabel}` : '';
+  $('#sceneLocation').textContent = currentResult.deploymentId === 'csp' ? `${state.cspArrangement || 'tower'} arrangement · ${formatNumber(state.panelCount)} mirrors · DNI receiver model${weatherNote}` : `${state.siteModel?.terrain?.heightsM?.length === 64 ? 'WebODM mapped terrain · ' : ''}${surface} · ${formatNumber(currentResult.coverageArea)} m² active coverage${siteNote}${weatherNote}`;
   const cumulative = cumulativeEnergyAtElapsed();
   $('#sceneEnergy').textContent = formatEnergy(cumulative);
   $('#sceneMetaphor').textContent = energyMetaphor(cumulative);
@@ -258,6 +329,7 @@ function setupSceneInteractions() {
 }
 
 function applyWebODMSiteModel(siteModel) {
+  const customCoordinates = state.location === 'custom' && Number.isFinite(Number(state.latitude)) && Number.isFinite(Number(state.longitude));
   state.siteModel = siteModel;
   const estimate = siteModel?.estimate || {};
   const bounds = siteModel?.terrain?.bounds || {};
@@ -269,7 +341,7 @@ function applyWebODMSiteModel(siteModel) {
   }
   const surface = siteModel?.terrain?.surface;
   if (['flat', 'hilly', 'water'].includes(surface)) state.surface = surface;
-  if (siteModel?.site?.latitude != null && siteModel?.site?.longitude != null) {
+  if (!customCoordinates && siteModel?.site?.latitude != null && siteModel?.site?.longitude != null) {
     state.location = 'custom';
     state.latitude = Number(siteModel.site.latitude);
     state.longitude = Number(siteModel.site.longitude);
@@ -295,7 +367,12 @@ function setupWebODMImport() {
     solCheck: $('#solCheck'),
     webodmCheck: $('#webodmCheck'),
     checkButton: $('#connectionCheckBtn'),
-    onSiteModel: applyWebODMSiteModel,
+    onSiteModel: async (siteModel) => {
+      applyWebODMSiteModel(siteModel);
+      const weather = await refreshTrustedWeather({ quiet: true });
+      if (weather) state.siteModel = { ...state.siteModel, weather };
+      render();
+    },
     onToast: showToast,
   });
 }

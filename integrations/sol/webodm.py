@@ -39,6 +39,21 @@ class WebODMClient:
     def headers(self) -> dict[str, str]:
         return {"Authorization": f"JWT {self.token}", "Accept": "application/json"}
 
+    def check_connection(self) -> None:
+        """Confirm that the configured WebODM project can be reached."""
+        try:
+            response = requests.get(
+                f"{self.base_url}/api/projects/{self.project_id}/",
+                headers=self.headers,
+                timeout=(2, 5),
+            )
+        except requests.RequestException as exc:
+            raise WebODMError("Could not reach WebODM. Start Docker and confirm WebODM is available.") from exc
+        if response.status_code in (401, 403):
+            raise WebODMError("WebODM authentication failed or the token expired. Refresh WEBODM_TOKEN on the server.")
+        if response.status_code >= 400:
+            raise WebODMError(f"WebODM returned HTTP {response.status_code} for the configured project.")
+
     def _request(self, method: str, path: str, **kwargs):
         response = requests.request(method, f"{self.base_url}{path}", headers=self.headers, timeout=(15, 60), **kwargs)
         if response.status_code in (401, 403):

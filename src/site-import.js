@@ -10,6 +10,17 @@ async function readJson(response) {
   return payload;
 }
 
+export async function fetchTrustedWeather(payload) {
+  const response = await fetch(`${apiBase}/api/weather`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(payload),
+    credentials: 'same-origin',
+  });
+  const result = await readJson(response);
+  return result.weather;
+}
+
 export function initWebODMImport({ input, button, status, connectionCard, connectionTitle, connectionDetail, solCheck, webodmCheck, checkButton, onSiteModel, onToast }) {
   let files = [];
   let polling = false;
@@ -79,7 +90,7 @@ export function initWebODMImport({ input, button, status, connectionCard, connec
         await new Promise((resolve) => setTimeout(resolve, 3000));
         const result = await readJson(await fetch(`${apiBase}/api/webodm/scan/${taskId}`, { credentials: 'same-origin' }));
         if (result.status === 'completed') {
-          onSiteModel(result.siteModel);
+          await onSiteModel?.(result.siteModel);
           const estimate = result.siteModel?.estimate || {};
           const area = Number(estimate.usableAreaM2);
           const panels = Number(estimate.panelCount);

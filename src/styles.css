@@ -226,7 +226,8 @@ body { overflow: hidden; }
   .stage-actions { flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
   .stage-control-button, .stage-run-button { min-height: 31px; padding: 0 8px; font-size: 9px; }
   .stage-control-button span { display: none; }
-  .stage-caption { top: 82px; left: 20px; right: 20px; display: block; width: auto; }
+  .stage-control-button #themeToggleLabel { display: inline !important; margin-left: 4px; }
+  .stage-caption { top: 132px; left: 20px; right: 20px; display: block; width: auto; }
   .stage-caption h1 { font-size: 42px; }
   .stage-caption p { max-width: 360px; font-size: 11px; }
   .stage-readout { display: none; }
@@ -416,6 +417,16 @@ html[data-theme='light'] .control-rail, html[data-theme='light'] .main-canvas { 
 .site-import-status[data-state='working'] { color: var(--amber); }
 .site-import-status[data-state='error'] { color: var(--red); }
 .site-import-status[data-state='warning'] { color: var(--amber); }
+.weather-source-card { display: flex; align-items: center; justify-content: space-between; gap: 9px; margin-top: 11px; padding: 9px 10px; background: var(--panel-soft); border: 1px solid var(--line); border-radius: 7px; }
+.weather-source-card > div { display: grid; gap: 2px; min-width: 0; }
+.weather-source-card strong { color: var(--cyan); font: 8px var(--mono); letter-spacing: .08em; }
+.weather-source-card span { color: var(--muted); font-size: 9px; line-height: 1.35; }
+.weather-source-card[data-state='ready'] { border-color: rgba(113,211,157,.35); }
+.weather-source-card[data-state='ready'] strong { color: var(--green); }
+.weather-source-card[data-state='fallback'] { border-color: rgba(246,183,60,.35); }
+.weather-source-card[data-state='fallback'] strong, .weather-source-card[data-state='loading'] strong { color: var(--amber); }
+.weather-source-card[data-state='error'] { border-color: rgba(241,125,120,.4); }
+.weather-source-card[data-state='error'] strong { color: var(--red); }
 .guide-modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(8,12,18,.64); opacity: 0; pointer-events: none; transition: opacity .2s ease; backdrop-filter: blur(8px); }
 .guide-modal.is-visible { opacity: 1; pointer-events: auto; }
 body.guide-open { overflow: hidden; }
@@ -466,4 +477,40 @@ body.guide-open { overflow: hidden; }
   .guide-footer { align-items: stretch; flex-direction: column; padding: 13px 18px 16px; }
   .guide-start-button { width: 100%; }
   .connection-actions { flex-direction: column; }
+}
+
+/* React Bits-inspired interaction polish: GPU-only, interruptible, and quiet enough for a technical tool. */
+.stage-control-button, .stage-run-button, .scene-controls button, .printer-button, .site-import-button, .option-card, .preset-button, .guide-tab {
+  transition: transform 160ms cubic-bezier(.22,.8,.24,1), color 160ms ease-out, background-color 160ms ease-out, border-color 160ms ease-out, box-shadow 160ms ease-out;
+}
+.stage-control-button:active:not(:disabled), .stage-run-button:active:not(:disabled), .scene-controls button:active:not(:disabled), .printer-button:active:not(:disabled), .site-import-button:active:not(:disabled), .option-card:active:not(:disabled), .preset-button:active:not(:disabled), .guide-tab:active:not(:disabled) {
+  transform: translateY(1px) scale(.985);
+}
+.stage-control-button:focus-visible, .stage-run-button:focus-visible, .scene-controls button:focus-visible, .printer-button:focus-visible, .site-import-button:focus-visible, .option-card:focus-visible, .preset-button:focus-visible, .guide-tab:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--cyan) 78%, white 22%);
+  outline-offset: 3px;
+}
+.stage-run-button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.stage-run-button::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 -42%;
+  z-index: -1;
+  width: 34%;
+  background: linear-gradient(104deg, transparent, rgba(255,255,255,.36), transparent);
+  transform: translateX(0) skewX(-18deg);
+  transition: transform 240ms cubic-bezier(.22,.8,.24,1);
+  pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .stage-run-button:hover::after { transform: translateX(430%) skewX(-18deg); }
+  .option-card:not(:disabled):hover, .preset-button:hover, .guide-tab:hover { transform: translateY(-1px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-run-button::after { display: none; }
+  .stage-control-button, .stage-run-button, .scene-controls button, .printer-button, .site-import-button, .option-card, .preset-button, .guide-tab { transition: color .01ms, background-color .01ms, border-color .01ms, outline-color .01ms; }
 }
