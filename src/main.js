@@ -27,8 +27,51 @@ function applyTheme(mode = themeState.mode) {
   const dark = themeState.mode === 'dark';
   button.setAttribute('aria-pressed', String(dark));
   button.title = dark ? 'Switch to light theme' : 'Switch to dark theme';
+  button.setAttribute('aria-label', button.title);
   $('#themeToggleLabel').textContent = dark ? 'Dark theme' : 'Light theme';
   localStorage.setItem('solarsim-theme', themeState.mode);
+}
+
+let dialogReturnFocus;
+let drawerReturnFocus;
+function activeLayer() {
+  return ['#guideModal', '#receiptModal'].map($).find((layer) => layer.classList.contains('is-visible'))
+    || document.querySelector('.control-rail.is-open, .main-canvas.is-open');
+}
+function syncLayers() {
+  const dialog = ['#guideModal', '#receiptModal'].map($).find((layer) => layer.classList.contains('is-visible'));
+  const drawer = document.querySelector('.control-rail.is-open, .main-canvas.is-open');
+  $('.app-shell').inert = Boolean(dialog);
+  $('#simulationStage').inert = Boolean(drawer || dialog);
+  ['#controlsDrawer', '#dashboardDrawer'].forEach((id) => { $(id).inert = Boolean(dialog) || !$(id).classList.contains('is-open'); });
+  ['#guideModal', '#receiptModal'].forEach((id) => { $(id).inert = !$(id).classList.contains('is-visible'); });
+  $('#drawerBackdrop').inert = !drawer || Boolean(dialog);
+}
+function focusLayer(layer) { layer.querySelector('.drawer-close, .receipt-close, button')?.focus({ preventScroll: true }); }
+function restoreFocus(element, fallback = '#openControlsBtn') {
+  const target = element?.isConnected && !element.closest('[inert]') ? element : $(fallback);
+  target?.focus({ preventScroll: true });
+}
+function handleKeyboard(event) {
+  const layer = activeLayer();
+  if (event.key === 'Escape' && layer) {
+    event.preventDefault();
+    if (layer.id === 'guideModal') closeGuide();
+    else if (layer.id === 'receiptModal') closeReceipt();
+    else closeDrawers();
+    return;
+  }
+  if (event.key === 'Tab' && layer) {
+    const items = [...layer.querySelectorAll('button, input, select, summary, [tabindex="0"]')]
+      .filter((item) => !item.disabled && !item.closest('[inert]') && item.getClientRects().length);
+    const first = items[0], last = items.at(-1);
+    if (!first) { event.preventDefault(); return; }
+    if (event.shiftKey && (document.activeElement === first || !layer.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && (document.activeElement === last || !layer.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
+  }
+  if (layer?.classList.contains('is-visible')) return;
+  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') { event.preventDefault(); toggleSimulation(); }
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); toggleDrawer('controls'); }
 }
 
 const setOptions = (element, options, selected) => {
@@ -237,9 +280,10 @@ function bindStaticEvents() {
   $('#guideCloseBtn')?.addEventListener('click', closeGuide);
   $('#guideModal')?.addEventListener('click', (event) => { if (event.target.id === 'guideModal') closeGuide(); });
   $('#guideStartBtn')?.addEventListener('click', () => { closeGuide(); toggleDrawer('controls', true); });
+  $('#guideDemoBtn')?.addEventListener('click', () => { closeGuide(); closeDrawers(); });
   document.querySelectorAll('[data-guide-tab]').forEach((tab) => tab.addEventListener('click', () => openGuide(tab.dataset.guideTab)));
   document.querySelectorAll('[data-preset]').forEach((button) => button.addEventListener('click', () => applyPreset(button.dataset.preset)));
-  document.addEventListener('keydown', (event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') toggleSimulation(); if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); toggleDrawer('controls'); } if (event.key === 'Escape') { closeDrawers(); closeReceipt(); closeGuide(); } });
+  document.addEventListener('keydown', handleKeyboard);
 }
 
 function updateRangeOutputs() {
@@ -256,6 +300,7 @@ function toggleDrawer(target, force) {
   const drawer = target === 'controls' ? $('.control-rail') : $('.main-canvas');
   const other = target === 'controls' ? $('.main-canvas') : $('.control-rail');
   const next = typeof force === 'boolean' ? force : !drawer.classList.contains('is-open');
+  if (next && !document.querySelector('.control-rail.is-open, .main-canvas.is-open')) drawerReturnFocus = document.activeElement;
   drawer.classList.toggle('is-open', next);
   if (next) other.classList.remove('is-open');
   const openTarget = next ? target : (other.classList.contains('is-open') ? (target === 'controls' ? 'dashboard' : 'controls') : null);
@@ -264,9 +309,12 @@ function toggleDrawer(target, force) {
   $('#openControlsBtn').setAttribute('aria-expanded', String(openTarget === 'controls'));
   $('#openDashboardBtn').setAttribute('aria-expanded', String(openTarget === 'dashboard'));
   document.body.classList.toggle('drawer-open', Boolean(openTarget));
+  syncLayers();
+  if (next) focusLayer(drawer); else restoreFocus(drawerReturnFocus, target === 'controls' ? '#openControlsBtn' : '#openDashboardBtn');
 }
 
 function closeDrawers() {
+  const wasOpen = document.querySelector('.control-rail.is-open, .main-canvas.is-open');
   $('.control-rail').classList.remove('is-open');
   $('.main-canvas').classList.remove('is-open');
   $('.control-rail').setAttribute('aria-hidden', 'true');
@@ -274,6 +322,8 @@ function closeDrawers() {
   $('#openControlsBtn').setAttribute('aria-expanded', 'false');
   $('#openDashboardBtn').setAttribute('aria-expanded', 'false');
   document.body.classList.remove('drawer-open');
+  syncLayers();
+  if (wasOpen) restoreFocus(drawerReturnFocus);
 }
 
 function renderScene() {
@@ -380,20 +430,26 @@ function setupWebODMImport() {
 function openGuide(section = 'start') {
   const modal = $('#guideModal');
   if (!modal) return;
+  const wasOpen = modal.classList.contains('is-visible');
+  if (!wasOpen) dialogReturnFocus = document.activeElement;
   modal.classList.add('is-visible');
   modal.setAttribute('aria-hidden', 'false');
   document.body.classList.add('guide-open');
   document.querySelectorAll('[data-guide-tab]').forEach((tab) => tab.classList.toggle('active', tab.dataset.guideTab === section));
   document.querySelectorAll('[data-guide-panel]').forEach((panel) => panel.classList.toggle('active', panel.dataset.guidePanel === section));
   localStorage.setItem('solarsim-guide-seen', '1');
+  syncLayers();
+  if (!wasOpen) { $('.guide-sheet').scrollTop = 0; focusLayer(modal); }
 }
 
 function closeGuide() {
   const modal = $('#guideModal');
-  if (!modal) return;
+  if (!modal?.classList.contains('is-visible')) return;
   modal.classList.remove('is-visible');
   modal.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('guide-open');
+  syncLayers();
+  restoreFocus(dialogReturnFocus);
 }
 
 function energyParts(kwh) {
@@ -425,6 +481,7 @@ function renderMetrics(result) {
 
 function openReceipt() {
   if (!currentResult) return;
+  dialogReturnFocus = document.activeElement;
   const manufacturing = currentResult.manufacturingCost ?? currentResult.upfrontCost;
   const installation = currentResult.installationCost ?? 0;
   const lines = [
@@ -441,12 +498,18 @@ function openReceipt() {
   $('#receiptModal').classList.remove('is-printing', 'is-visible');
   requestAnimationFrame(() => $('#receiptModal').classList.add('is-printing', 'is-visible'));
   $('#receiptModal').setAttribute('aria-hidden', 'false');
-  closeDrawers();
+  $('#receiptModal').classList.add('is-visible');
+  syncLayers();
+  $('.receipt-paper').scrollTop = 0;
+  focusLayer($('#receiptModal'));
 }
 
 function closeReceipt() {
+  if (!$('#receiptModal').classList.contains('is-visible')) return;
   $('#receiptModal').classList.remove('is-visible', 'is-printing');
   $('#receiptModal').setAttribute('aria-hidden', 'true');
+  syncLayers();
+  restoreFocus(dialogReturnFocus, '#openDashboardBtn');
 }
 
 function renderCharts(result, comparisons) {
@@ -505,6 +568,9 @@ function updateLiveTelemetry() {
 }
 
 function render() {
+  const focused = document.activeElement;
+  const focusKey = focused?.dataset.tech ? `[data-tech="${focused.dataset.tech}"]`
+    : focused?.dataset.compare ? `[data-compare="${focused.dataset.compare}"]` : focused?.id ? `#${focused.id}` : null;
   currentResult = calculateSimulation(state, state.technology);
   comparisonResults = calculateComparison(state, state.selectedTechs);
   refreshStaticInputs();
@@ -519,6 +585,8 @@ function render() {
   updateRangeOutputs();
   renderScene();
   updateLiveTelemetry();
+  if (focusKey && !focused.isConnected) $(focusKey)?.focus({ preventScroll: true });
+  if (!simulation.running) syncRunLabels();
 }
 
 function tick(timestamp) {
@@ -566,13 +634,17 @@ function restartSimulation() {
   simulation.elapsedHours = 0;
   simulation.lastFrame = 0;
   if (simulation.raf) cancelAnimationFrame(simulation.raf);
+  syncRunLabels();
+  updateScene();
+  updateLiveTelemetry();
+  showToast('Simulation restarted from the beginning. Your settings were kept.');
+}
+
+function syncRunLabels() {
   $('#simulateLabel').textContent = 'Run simulation';
   $('#simulateBtn').querySelector('.action-icon').textContent = '▶';
   $('#stageSimulateLabel').textContent = 'Run model';
   $('#stageSimulateIcon').textContent = '▶';
-  updateScene();
-  updateLiveTelemetry();
-  showToast('Simulation restarted from the beginning. Your settings were kept.');
 }
 
 function applyPreset(id) {
@@ -609,4 +681,5 @@ initializeControls();
 setupSceneInteractions();
 setupWebODMImport();
 render();
+syncLayers();
 if (!localStorage.getItem('solarsim-guide-seen')) requestAnimationFrame(() => openGuide('start'));

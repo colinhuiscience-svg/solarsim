@@ -14,7 +14,7 @@
           <div class="stage-brand"><div class="stage-brand-mark" aria-hidden="true">☼</div><div><span class="eyebrow accent-text">INTERACTIVE MODEL</span><strong>SolarSim / System View</strong></div></div>
           <div class="stage-actions"><button class="stage-control-button" id="themeToggleBtn" type="button" aria-pressed="false" title="Switch to dark theme"><span class="theme-swatch" aria-hidden="true">◐</span><span id="themeToggleLabel">Light theme</span></button><button class="stage-control-button" id="openControlsBtn" type="button" aria-expanded="false" aria-controls="controlsDrawer">Controls <span>⌘K</span></button><button class="stage-control-button" id="openDashboardBtn" type="button" aria-expanded="false" aria-controls="dashboardDrawer">Technical dashboard <span>↗</span></button><button class="stage-run-button" id="stageSimulateBtn" type="button"><span id="stageSimulateIcon">▶</span><span id="stageSimulateLabel">Run model</span></button></div>
         </div>
-        <div class="stage-caption"><div><span class="eyebrow">INTERACTIVE 3D SYSTEM MODEL</span><h1>Observe the <em>system.</em></h1><p>A visual study of solar performance, cost, and place. Move through the model, adjust its conditions, and follow the changing balance between energy yield, materials, and time.</p></div><div class="stage-readout"><span>ACTIVE SCENE</span><strong id="sceneReadout">—</strong><small id="sceneLocation">—</small></div></div>
+        <div class="stage-caption"><div><span class="eyebrow">INTERACTIVE 3D SYSTEM MODEL</span><h1>Observe the <em>system.</em></h1><p>Move the model and compare how place, design, and time shape energy and cost.</p></div><div class="stage-readout"><span>ACTIVE SCENE</span><strong id="sceneReadout">—</strong><small id="sceneLocation">—</small></div></div>
         <div class="scene-viewport" id="sceneViewport" aria-label="Draggable and zoomable solar system model">
           <div class="scene-grain"></div>
           <canvas id="sceneCanvas" role="img" aria-label="Interactive detailed 3D solar field and CSP thermal plant model"></canvas>
@@ -24,7 +24,7 @@
         </div>
         <div class="stage-footer"><span>ORBIT / PAN · SCROLL TO ZOOM · RUN TO ADVANCE TIME</span><span class="mono">EDUCATIONAL SYSTEM MODEL / NOT A SITE SURVEY</span></div>
       </main>
-      <aside class="control-rail" id="controlsDrawer" aria-label="Simulation controls" aria-hidden="true">
+      <aside class="control-rail" id="controlsDrawer" role="dialog" aria-modal="true" aria-label="Simulation controls" aria-hidden="true" inert>
         <div class="brand-lockup">
           <div class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 48 48" role="img"><path d="M24 6v7M24 35v7M6 24h7M35 24h7M11.3 11.3l4.9 4.9M31.8 31.8l4.9 4.9M36.7 11.3l-4.9 4.9M16.2 31.8l-4.9 4.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="24" cy="24" r="8.5" fill="currentColor"/><path d="M9 40h30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -146,7 +146,7 @@
         <div class="rail-foot"><span>MODEL SCOPE</span><span>Transparent estimates · no bankability claims</span></div>
       </aside>
 
-      <main class="main-canvas" id="dashboardDrawer" aria-label="Technical dashboard" aria-hidden="true">
+      <main class="main-canvas" id="dashboardDrawer" role="dialog" aria-modal="true" aria-label="Technical dashboard" aria-hidden="true" inert>
         <header class="topbar">
           <div class="breadcrumbs"><span class="live-pip"></span><span>ENERGY SYSTEMS</span><span>/</span><span class="accent-text">SOLAR PERFORMANCE LAB</span></div>
           <div class="topbar-actions"><button class="text-action" id="exportBtn" type="button">Export CSV <span>↗</span></button><button class="icon-button" id="helpBtn" type="button" title="Jump to assumptions">?</button><button class="icon-button drawer-close dashboard-close" id="closeDashboardBtn" type="button" aria-label="Close technical dashboard">×</button></div>
@@ -200,8 +200,8 @@
         <footer class="main-footer"><span>SolarSim Lab · built for transparent engineering exploration</span><span class="mono">NO BANKABILITY CLAIMS · ALL VALUES ROUNDED</span></footer>
       </main>
     </div>
-    <button class="drawer-backdrop" id="drawerBackdrop" type="button" aria-label="Close open panel"></button>
-    <div class="receipt-modal" id="receiptModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="receiptTitle">
+    <button class="drawer-backdrop" id="drawerBackdrop" type="button" tabindex="-1" aria-label="Close open panel" inert></button>
+    <div class="receipt-modal" id="receiptModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="receiptTitle" inert>
       <div class="receipt-paper">
         <div class="receipt-header"><div><span class="eyebrow">SOLARSIM LAB</span><h2 id="receiptTitle">Manufacturing ticket</h2></div><button class="receipt-close" id="receiptCloseBtn" type="button" aria-label="Close receipt">×</button></div>
         <div class="receipt-machine"><span class="machine-light"></span><span>THERMAL PRINTER / EDUCATIONAL ESTIMATE</span><span class="machine-light"></span></div>
@@ -211,9 +211,9 @@
         <div class="receipt-foot"><span id="receiptLcoe">—</span><span>ROUNDED / NO BANKABILITY CLAIMS</span></div>
       </div>
     </div>
-    <div class="guide-modal" id="guideModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+    <div class="guide-modal" id="guideModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="guideTitle" inert>
       <div class="guide-sheet">
-        <div class="guide-header"><div><span class="eyebrow accent-text">SOLARSIM / LOCAL MODE</span><h2 id="guideTitle">Bring your own mapped site</h2><p>SolarSim runs the photo processing on your computer. Nothing needs to be uploaded to a public server.</p></div><button class="drawer-close" id="guideCloseBtn" type="button" aria-label="Close help guide">×</button></div>
+        <div class="guide-header"><div><span class="eyebrow accent-text">SOLARSIM / LOCAL MODE</span><h2 id="guideTitle">Bring your own mapped site</h2><p>The built-in simulation is ready to explore—no Docker or WebODM needed. Map your own site when you’re ready; photos are processed on your computer, not a public server.</p></div><button class="drawer-close" id="guideCloseBtn" type="button" aria-label="Close help guide">×</button></div>
         <div class="guide-layout">
           <nav class="guide-nav" aria-label="Guide sections"><button class="guide-tab active" type="button" data-guide-tab="start">Start here</button><button class="guide-tab" type="button" data-guide-tab="scan">Run a scan</button><button class="guide-tab" type="button" data-guide-tab="privacy">Privacy & help</button></nav>
           <div class="guide-content">
@@ -222,7 +222,7 @@
             <section class="guide-panel" data-guide-panel="privacy"><span class="guide-number">03 / CONTROL</span><h3>Your files stay with you</h3><p>The browser talks to Sol on your own machine. Sol talks to WebODM on your own machine. The WebODM token is never sent to GitHub Pages.</p><div class="help-grid"><div><strong>Sol is offline</strong><span>Start the Flask/Gunicorn service from <code>integrations/sol</code>, then refresh this guide.</span></div><div><strong>WebODM is offline</strong><span>Open Docker Desktop and confirm WebODM loads at port 8000.</span></div><div><strong>Scan failed</strong><span>Check the WebODM task, available disk space, and that the selected photos overlap.</span></div><div><strong>Need to start over?</strong><span>Reset the simulation to return to the educational default model. A mapped result remains reviewable until replaced.</span></div></div></section>
           </div>
         </div>
-        <div class="guide-footer"><span class="mono">LOCAL PROCESSING / DIGITAL MODEL ONLY</span><button class="primary-action guide-start-button" id="guideStartBtn" type="button">I’m ready to connect</button></div>
+        <div class="guide-footer"><span class="mono">LOCAL PROCESSING / DIGITAL MODEL ONLY</span><div class="guide-footer-actions"><button class="ghost-action" id="guideDemoBtn" type="button">Explore demo</button><button class="primary-action guide-start-button" id="guideStartBtn" type="button">Connect my site</button></div></div>
       </div>
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
