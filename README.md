@@ -1,18 +1,26 @@
+# SolarSim — local educational demo
 
+Start with **[LOCAL_DEMO.md](LOCAL_DEMO.md)** for exact macOS setup commands. The built-in 3D simulation, scenario presets, dashboard, cost receipt and CSV export run without Docker, WebODM, an API token or physical hardware.
 
-## WebGL field and CSP thermal mode
+```bash
+npm ci
+npm run dev
+```
 
-The center stage is a draggable, zoomable Three.js WebGL scene rather than an SVG illustration. It includes animated solar position, orbit/pan controls, shadows, PBR-style engineering materials, repeated module detail, structural rails, junction hardware, heliostat fields, receivers, troughs, Fresnel mirror rows, and dish/engine arrangements. Generated GLB assets in `public/models/` are loaded when available; the scene has detailed procedural engineering fallbacks so a missing optional asset does not blank the model.
+Open **http://localhost:3000**. Leave the Terminal running. First-time dependency installation requires internet. Preserve your existing working Sol folder and private backend `.env` when trying this update.
 
-CSP is intentionally not treated as another PV panel technology. Selecting Concentrated Solar Power disables the PV technology cards, panel count, and panel coverage controls. The independent nominal system-size input remains active for the thermal plant. Choose one of four mirror arrangements: central receiver tower / heliostat field, parabolic trough, linear Fresnel reflector, or dish / engine. Storage remains `None`, `4 hours`, or `8 hours`, and the model uses DNI-sensitive output with simplified post-sunset thermal dispatch.
+## Model-first interface
 
-The related TKS tandem research informed the visual and educational asset direction. The tandem module is presented as a finished glass-and-frame module with a restrained educational cutaway concept, using the research stack order: front glass and encapsulant, optional front antireflection treatment, IZO transparent contact, SnO₂ and C₆₀ electron-selective layers, LiF interface, perovskite absorber, Me-4PACz interface, doped indium-oxide / recombination-contact region, silicon heterojunction contact layers, crystalline silicon absorber, rear contact, optional SiO₂ optical buffer, silver reflector, backsheet, frame, junction box and cables. Thin-film thicknesses are educationally exaggerated and are not manufacturing dimensions.
+The center stage is an interactive Three.js field. Drag to orbit, right-drag/two-finger gesture to pan, scroll/pinch to zoom, and use the percentage button to restore the fitted overview. The editorial light/dark interface keeps controls and the technical dashboard in side drawers. The local demo uses instanced geometry, disabled shadow maps and finite gesture damping to limit rendering work. Large optional GLB source assets are preserved in `public/models/` but are not downloaded or decoded by the active demo.
 
-Visual references and source notes are in `references/visual-research.md`; the image files under `references/visual/` are kept as local research references, not presented as owned product photography.
+Panel/mirror counts update the actual field. PV supports flat/hilly/water surfaces, fixed tilt or single/dual-axis tracking, and elevated agrivoltaic roofing with a repeating crop cycle. CSP disables PV-only controls and offers tower, trough, Fresnel and dish arrangements; mirror count remains editable in all four. The camera and usable map scale with the field while keeping terrain margins.
 
+The cost printer opens a scrollable educational receipt containing manufacturing/equipment, installation/BOS, annual and lifetime maintenance, lifecycle total, LCOE and simple payback. Cost allocations and yields are teaching assumptions, not vendor quotations or bankable predictions.
 
-## Mobile drawers and printable cost receipt
+## Optional photo mapping
 
-The stage controls open the technical dashboard and simulation controls as touch-safe drawers. A real backdrop blocks WebGL gestures while a drawer is open; tapping outside, pressing Escape, or using the close button returns to the model stage without leaking pointer events into the canvas.
+For your existing local WebODM running in Docker at `http://localhost:8000`, project `3`, run the Sol backend directly on macOS at port `5000`. Follow **[integrations/sol/README.md](integrations/sol/README.md)** and its five-photo test script. Put your token only in `integrations/sol/.env`, never in frontend code. The frontend development server proxies `/api` to the local backend.
 
-The **Total system cost** metric includes a printer action. It opens an animated educational receipt with the manufacturing/equipment estimate, installation and balance-of-system cost, annual and lifetime maintenance, total lifecycle cost, LCOE, and simple payback. The cost model allocates 72% of PV upfront cost (62% for CSP) to manufacturing/equipment and the remainder to installation/BOS; these are rounded teaching assumptions, not vendor quotes.
+Photo mapping requires at least five overlapping views. The backend's normalized terrain and estimates remain reviewable educational approximations. Custom coordinates and timeframe inputs, trusted-weather integration and the existing digital-only hardware boundary are retained. This visual pass did not run a real user-token WebODM scan, Docker connectivity test on your Mac or physical hardware activation.
+
+Existing CAD sources are preserved for continuity and are not connected to active hardware by this demo. Visual research is in `references/visual-research.md`. No GitHub Pages publication is required to run this package.

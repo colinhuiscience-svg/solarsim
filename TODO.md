@@ -30,9 +30,11 @@
 - The guide and connection card remain usable on mobile and do not change the existing simulation, dashboard, WebODM polling, or hardware-disabled behavior.
 
 ## 13. Refine the local demo without rebuilding or publishing
-- [ ] Keep the 3D model as the primary stage, existing editorial fonts/light-dark palette, opaque gradient-free top bar, simulation controls, dashboard, cost receipt, CSV, presets, local WebODM/weather workflow and hardware-disabled boundary.
-- [ ] At 390×844, 768×1024, 1280×720 and 1440×900, header, introduction, scene status, zoom and energy readouts remain readable, reachable and free of overlap; short viewports do not hide bottom controls.
-- [ ] Fit the full selected terrain/array to portrait and landscape on resize/reset, preserve panning during zoom, display reset-relative zoom and allow gesture damping to finish without constant idle rendering.
-- [ ] Give drawers/guide comfortable text/fields/targets, visible focus, inert hidden layers, focus containment/restoration and topmost-only Escape. The receipt scrolls on short screens.
-- [ ] The first-visit guide explains that the built-in demo can be explored without Docker/WebODM; keep the optional five-photo local-mapping path and token instructions.
-- [ ] Reset/preset run labels agree with stopped state; a 0° tilt remains visually flat. No backend change, real scan, token insertion, hardware action or Pages deployment is part of this pass.
+- [x] Keep the 3D model as the primary stage, existing editorial fonts/light-dark palette, opaque gradient-free top bar, simulation controls, dashboard, cost receipt, CSV, presets, local WebODM/weather workflow and hardware-disabled boundary.
+- [x] At 390×844, 768×1024, 1280×720 and 1440×900, header, introduction, scene status, zoom and energy readouts remain readable, reachable and free of overlap; short viewports do not hide bottom controls.
+- [x] Fit the full selected terrain/array to portrait and landscape on resize/reset, preserve panning during zoom, display reset-relative zoom and allow gesture damping to finish without constant idle rendering.
+- [x] Give drawers/guide comfortable text/fields/targets, visible focus, inert hidden layers, focus containment/restoration and topmost-only Escape. The receipt scrolls on short screens.
+- [x] The first-visit guide explains that the built-in demo can be explored without Docker/WebODM; keep the optional five-photo local-mapping path and token instructions.
+- [x] Reset/preset run labels agree with stopped state; a 0° tilt remains visually flat. No backend change, real scan, token insertion, hardware action or Pages deployment is part of this pass.
+
+Evidence: Chromium interaction acceptance passed 78 checks; all four presets and all four CSP arrangements were exercised at 25/250/1000 units. Five viewport captures (including 844×390) reported zero page/header overflow, zero active buttons in hidden layers, and no runtime errors. Build/syntax checks and 10 backend contract tests passed. Actual Mac GPU/thermal behavior and real Docker/WebODM scanning remain untested here. Optional unused GLB downloads were removed from startup while preserving the source files; the renderer retains instancing and no shadow maps. Existing CAD artifacts were preserved during repository reconciliation without connecting hardware.

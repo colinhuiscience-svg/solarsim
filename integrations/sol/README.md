@@ -55,7 +55,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-cp .env.example .env
+cp -n .env.example .env
 ```
 
 Open `.env`:
@@ -154,7 +154,7 @@ Run the included test script:
 ./scripts/test_webodm.sh photos/photo-01.jpg photos/photo-02.jpg photos/photo-03.jpg photos/photo-04.jpg photos/photo-05.jpg
 ```
 
-The script submits exactly five photos to Sol, prints the queued WebODM task ID, and polls until the task completes or fails.
+The script submits five or more photos to Sol, prints the queued WebODM task ID, and polls until the task completes or fails.
 
 You can also submit manually:
 

@@ -732,3 +732,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 /* Dim the WebGL stage without costly full-screen blur passes. */
 .drawer-backdrop, .guide-modal, .receipt-modal { backdrop-filter: none; }
 .hero-orbit { display: none; }
+
+.guide-sheet { display: flex; flex-direction: column; }
+.guide-header, .guide-footer { flex: 0 0 auto; }
+.guide-layout { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.guide-footer { position: relative; }
+@media (max-width: 760px) {
+  .guide-nav { position: sticky; top: 0; z-index: 2; }
+}

@@ -228,7 +228,7 @@ function renderDeploymentOptions() {
     $('#waterType').value = state.waterType;
     $('#waterType').addEventListener('change', (event) => { state.waterType = event.target.value; saveSettings(state); render(); });
   } else if (state.deployment === 'csp') {
-    target.innerHTML = `<div class="conditional-panel csp-panel"><strong>CSP THERMAL SYSTEM / PV CONTROLS OFF</strong><p>CSP uses mirrors, a receiver, and a thermal power block—not photovoltaic panels. The count control above now sets the number of heliostat mirrors; PV coverage and tracking controls are inactive.</p><label class="field-label" for="cspArrangement">Mirror arrangement</label><select id="cspArrangement" class="select-control">${Object.values(CSP_ARRANGEMENTS).map((item) => `<option value="${item.id}">${item.name}</option>`).join('')}</select><p id="cspArrangementNote" class="conditional-subnote"></p><label class="field-label" for="storage">Thermal storage</label><select id="storage" class="select-control"><option value="0">None</option><option value="4">4 hours</option><option value="8">8 hours</option></select></div>`;
+    target.innerHTML = `<div class="conditional-panel csp-panel"><strong>CSP THERMAL SYSTEM / PV CONTROLS OFF</strong><p>CSP uses mirrors, a receiver, and a thermal power block—not photovoltaic panels. The count control sets the number of reflector units in the selected arrangement; PV coverage and tracking controls are inactive.</p><label class="field-label" for="cspArrangement">Mirror arrangement</label><select id="cspArrangement" class="select-control">${Object.values(CSP_ARRANGEMENTS).map((item) => `<option value="${item.id}">${item.name}</option>`).join('')}</select><p id="cspArrangementNote" class="conditional-subnote"></p><label class="field-label" for="storage">Thermal storage</label><select id="storage" class="select-control"><option value="0">None</option><option value="4">4 hours</option><option value="8">8 hours</option></select></div>`;
     $('#cspArrangement').value = state.cspArrangement || 'tower';
     $('#cspArrangementNote').textContent = CSP_ARRANGEMENTS[state.cspArrangement || 'tower'].note;
     $('#cspArrangement').addEventListener('change', (event) => { state.cspArrangement = event.target.value; saveSettings(state); render(); });
@@ -262,7 +262,7 @@ function bindStaticEvents() {
   });
   $('#weatherFetchBtn')?.addEventListener('click', () => refreshTrustedWeather());
   $('#deployment').addEventListener('change', (event) => { state.deployment = event.target.value; saveSettings(state); render(); });
-  $('#resetBtn').addEventListener('click', () => { Object.assign(state, DEFAULT_SETTINGS, { selectedTechs: [...DEFAULT_SETTINGS.selectedTechs] }); simulation.elapsedHours = 0; simulation.running = false; saveSettings(state); render(); showToast('Defaults restored.'); });
+  $('#resetBtn').addEventListener('click', () => { Object.assign(state, DEFAULT_SETTINGS, { selectedTechs: [...DEFAULT_SETTINGS.selectedTechs] }); simulation.elapsedHours = 0; simulation.running = false; if (simulation.raf) cancelAnimationFrame(simulation.raf); saveSettings(state); render(); showToast('Defaults restored.'); });
   $('#restartBtn').addEventListener('click', restartSimulation);
   $('#simulateBtn').addEventListener('click', toggleSimulation);
   $('#stageSimulateBtn').addEventListener('click', toggleSimulation);
@@ -487,6 +487,7 @@ function openReceipt() {
   const lines = [
     ['Module / mirror manufacturing', formatMoney(manufacturing)],
     ['Site installation + BOS', formatMoney(installation)],
+    ['Annual maintenance (included below)', `${formatMoney(currentResult.annualOpex)}/yr`],
     ['Lifetime maintenance', formatMoney(currentResult.lifetimeOpex)],
     ['Tracker energy use', `${formatNumber(currentResult.trackingEnergyLifetime || 0)} kWh · ${formatMoney(currentResult.trackingEnergyCost || 0)}`],
     ['Energy value / year', formatMoney(currentResult.averageAnnual * state.tariff)]
@@ -641,16 +642,19 @@ function restartSimulation() {
 }
 
 function syncRunLabels() {
-  $('#simulateLabel').textContent = 'Run simulation';
-  $('#simulateBtn').querySelector('.action-icon').textContent = '▶';
-  $('#stageSimulateLabel').textContent = 'Run model';
-  $('#stageSimulateIcon').textContent = '▶';
+  const complete = simulation.elapsedHours >= DURATIONS[state.duration].days * 24;
+  const paused = simulation.elapsedHours > 0 && !complete;
+  $('#simulateLabel').textContent = complete ? 'Run again' : paused ? 'Resume simulation' : 'Run simulation';
+  $('#simulateBtn').querySelector('.action-icon').textContent = complete ? '↻' : '▶';
+  $('#stageSimulateLabel').textContent = complete ? 'Run again' : paused ? 'Resume model' : 'Run model';
+  $('#stageSimulateIcon').textContent = complete ? '↻' : '▶';
 }
 
 function applyPreset(id) {
   Object.assign(state, getPreset(id));
   simulation.elapsedHours = 0;
   simulation.running = false;
+  if (simulation.raf) cancelAnimationFrame(simulation.raf);
   saveSettings(state);
   render();
   showToast(`${id === 'hk' ? 'Hong Kong rooftop' : id === 'dubai' ? 'Dubai desert CSP' : id === 'floating' ? 'Floating solar in Singapore' : 'Agrivoltaics in rural China'} preset loaded.`);

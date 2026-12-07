@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 let canvas;
 let renderer;
@@ -22,7 +21,7 @@ let lastFitSpan = 0;
 let lastFitDistance = 16;
 let lastFitBounds;
 let settleFrames = 0;
-const gltfLoader = new GLTFLoader();
+let sceneLoopActive = false;
 const assetTemplates = {};
 const clock = new THREE.Clock();
 
@@ -47,8 +46,8 @@ const COLORS = {
 
 const mat = (color, roughness = .45, metalness = .15, emissive = 0, emissiveIntensity = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness, emissive, emissiveIntensity });
   const materials = {
-  frame: mat(COLORS.steelDark, .28, .78), steel: mat(COLORS.steel, .32, .82), mirror: mat(COLORS.mirror, .12, .88), mirrorBright: mat(COLORS.mirrorBright, .08, .92), crop: mat(0x6d9c55, .9, 0),
-  cell: mat(COLORS.pv, .2, .36), cellAlt: mat(COLORS.pvAlt, .22, .4), cyan: mat(COLORS.cyan, .28, .35, COLORS.cyan, .12), ground: mat(COLORS.ground, .96, 0), water: mat(COLORS.water, .18, .1),
+  frame: mat(COLORS.steelDark, .28, .78), steel: mat(COLORS.steel, .32, .82), mirror: mat(COLORS.mirror, .18, .35), mirrorBright: mat(COLORS.mirrorBright, .22, .32), crop: mat(0x6d9c55, .9, 0),
+  cell: mat(COLORS.pv, .2, .36), cellAlt: mat(COLORS.pvAlt, .22, .4), cyan: mat(COLORS.cyan, .28, .35, COLORS.cyan, .12), ground: mat(COLORS.ground, .96, 0), groundDark: mat(COLORS.groundDark, .98, 0), water: mat(COLORS.water, .18, .1),
   amber: mat(COLORS.amber, .25, .2, COLORS.amber, .8), black: mat(0x070b10, .62, .15), pipe: mat(0x5e6e74, .25, .75), hot: mat(0xff7548, .3, .25, 0xff321e, .55), sand: mat(COLORS.sand, .98, 0), sandDark: mat(COLORS.sandDark, 1, 0), sandLight: mat(COLORS.sandLight, .96, 0), path: mat(0x7d6b50, .98, 0)
 };
 
@@ -169,7 +168,10 @@ export function pvLayout(settings) {
   const visual = Math.max(.9, Math.min(2.4, count > 100 ? 2.2 : 4.4));
   const density = Math.max(.9, Math.min(1.35, 1.35 - Number(settings.panelCoverage || 40) * .0045));
   const cols = Math.ceil(Math.sqrt(count * 1.45)); const rows = Math.ceil(count / cols);
-  const spacingX = visual * 1.16 * density; const spacingZ = visual * .78 * density; const pathGap = Math.max(.7, visual * .38);
+  const tracking = settings.trackingMode && settings.trackingMode !== 'fixed';
+  const spacingX = Math.max(visual * 1.16 * density, visual * (tracking ? 1.32 : 1.14));
+  const spacingZ = Math.max(visual * .78 * density, visual * (tracking ? 1.1 : .66));
+  const pathGap = Math.max(.7, visual * .38);
   const rowZ = Array.from({ length: rows }, (_, row) => row * spacingZ + Math.floor(row / 8) * pathGap);
   const tilt = THREE.MathUtils.degToRad(Number.isFinite(Number(settings.tilt)) ? Number(settings.tilt) : 23);
   const panelX = visual * 1.08; const panelZ = Math.abs(Math.cos(tilt) * visual * .62) + Math.abs(Math.sin(tilt) * .095);
@@ -299,9 +301,15 @@ function makeHeliostat() {
   return g;
 }
 
-function cspLayout(mirrorCount) {
-  const radius = 4 + Math.sqrt(Math.max(1, mirrorCount) / 28) * 2.5;
-  return { radius, width: Math.max(32, radius * 2 + 7), depth: Math.max(24, radius * 2 + 7) };
+function cspLayout(mirrorCount, arrangement = 'tower') {
+  // Keep reflector spacing and the full outer ring inside a clear site margin.
+  const radius = Math.max(6, Math.sqrt(Math.max(1, mirrorCount)) * 1.05);
+  if (arrangement === 'tower') return { radius, width: Math.max(32, (radius + 7.6) * 2), depth: Math.max(24, (radius + 7.6) * 2) };
+  const cols = Math.ceil(Math.sqrt(mirrorCount * 1.4));
+  const rows = Math.ceil(mirrorCount / cols);
+  const spacingX = arrangement === 'dish' ? 7.4 : arrangement === 'trough' ? 3.2 : 1.6;
+  const spacingZ = arrangement === 'dish' ? 7.4 : arrangement === 'trough' ? 3.8 : .9;
+  return { radius, cols, rows, spacingX, spacingZ, width: Math.max(32, cols * spacingX + 8), depth: Math.max(24, rows * spacingZ + 8) };
 }
 
 function cspMirrorPosition(index, count, radius) {
@@ -325,14 +333,29 @@ function addCSPMirrorField(field, count, radius, template) {
   mirrors.instanceMatrix.needsUpdate = true; mirrors.castShadow = false; mirrors.receiveShadow = false; mirrors.name = 'CSP mirror count instances'; field.add(mirrors);
 }
 
+function addCSPGridPart(field, count, layout, geometry, material, name, pose = {}) {
+  const instances = new THREE.InstancedMesh(geometry, material, count);
+  instances.name = name;
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < count; i += 1) {
+    dummy.position.set((i % layout.cols - (layout.cols - 1) / 2) * layout.spacingX, pose.y || 0, (Math.floor(i / layout.cols) - (layout.rows - 1) / 2) * layout.spacingZ + (pose.z || 0));
+    dummy.rotation.set(pose.rx || 0, 0, pose.rz || 0);
+    dummy.scale.set(1, pose.sy || 1, 1);
+    dummy.updateMatrix(); instances.setMatrixAt(i, dummy.matrix);
+  }
+  instances.instanceMatrix.needsUpdate = true;
+  instances.castShadow = false; instances.receiveShadow = false;
+  field.add(instances);
+}
+
 function createCSPField(settings) {
   const desert = settings.location === 'dubai';
   const terrain = desert ? 'desert' : (settings.surface || 'flat');
   const mirrorCount = Math.max(1, Math.round(Number(settings.panelCount) || 250));
-  const layout = cspLayout(mirrorCount);
+  const arrangement = settings.cspArrangement || 'tower';
+  const layout = cspLayout(mirrorCount, arrangement);
   const field = new THREE.Group(); field.name = 'detailed CSP thermal field'; field.add(createGround(terrain, layout.width, layout.depth, desert));
   field.userData.mapBounds = { width: layout.width, depth: layout.depth, margin: 4 }; field.userData.mirrorCount = mirrorCount;
-  const arrangement = settings.cspArrangement || 'tower';
   if (arrangement === 'tower') {
     const tower = new THREE.Group(); tower.name = 'central receiver tower';
     for (const x of [-.75, .75]) for (const z of [-.75, .75]) { tower.add(addBeam(tower, new THREE.Vector3(x, 0, z), new THREE.Vector3(x * .5, 7, z * .5), .09)); }
@@ -344,14 +367,23 @@ function createCSPField(settings) {
     const heliostat = cloneAsset('heliostat', 2.2, 'detailed imported heliostat') || makeHeliostat();
     addCSPMirrorField(field, mirrorCount, layout.radius, heliostat);
   } else if (arrangement === 'trough') {
-    for (let r = 0; r < 4; r += 1) { const row = new THREE.Group(); row.position.z = (r - 1.5) * 2.5; for (let i = -2; i <= 2; i += 1) { const trough = new THREE.Group(); trough.position.x = i * 3.2; for (let s = -2; s <= 2; s += 1) { const strip = box(1.4, .035, .52, materials.mirror, 'curved trough mirror segment'); strip.position.y = Math.abs(s) * .05; strip.rotation.z = s * .12; trough.add(strip); } const receiver = cylinder(.065, 1.6, materials.hot, 14, 'trough receiver tube'); receiver.rotation.z = Math.PI / 2; receiver.position.y = .42; trough.add(receiver); const support = cylinder(.045, .7, materials.steel, 10, 'trough support'); support.position.y = -.25; trough.add(support); row.add(trough); } field.add(row); }
+    for (let s = -2; s <= 2; s += 1) addCSPGridPart(field, mirrorCount, layout, new THREE.BoxGeometry(1.4, .035, .52), materials.mirror, `curved trough segment ${s}`, { y: .75 + s * s * .045, z: s * .52, rx: s * .12 });
+    addCSPGridPart(field, mirrorCount, layout, new THREE.CylinderGeometry(.065, .065, 1.6, 12), materials.hot, 'trough receiver tube', { y: 1.1, rz: Math.PI / 2 });
+    addCSPGridPart(field, mirrorCount, layout, new THREE.CylinderGeometry(.045, .045, .95, 8), materials.steel, 'trough support', { y: .2 });
   } else if (arrangement === 'fresnel') {
-    for (let r = -4; r <= 4; r += 1) { const row = new THREE.Group(); row.position.z = r * .8; for (let i = -4; i <= 4; i += 1) { const mirror = box(1.35, .035, .42, materials.mirror, 'linear Fresnel mirror strip'); mirror.position.x = i * 1.6; mirror.rotation.z = (r % 2 ? -.08 : .08) + i * .008; row.add(mirror); } const receiver = cylinder(.06, 14, materials.hot, 14, 'elevated Fresnel receiver'); receiver.rotation.z = Math.PI / 2; receiver.position.y = 1.5; row.add(receiver); field.add(row); }
+    addCSPGridPart(field, mirrorCount, layout, new THREE.BoxGeometry(1.35, .035, .42), materials.mirror, 'linear Fresnel mirror strip', { y: .35, rx: .08 });
+    addCSPGridPart(field, mirrorCount, layout, new THREE.CylinderGeometry(.06, .06, layout.cols * layout.spacingX - .25, 12), materials.hot, 'elevated Fresnel receiver', { y: 1.5, rz: Math.PI / 2 });
+    // A receiver spans each row; collapse duplicate per-reflector receiver copies.
+    const receivers = field.children[field.children.length - 1];
+    receivers.count = layout.rows;
+    const dummy = new THREE.Object3D();
+    for (let row = 0; row < layout.rows; row += 1) { dummy.position.set(0, 1.5, (row - (layout.rows - 1) / 2) * layout.spacingZ); dummy.rotation.z = Math.PI / 2; dummy.updateMatrix(); receivers.setMatrixAt(row, dummy.matrix); }
+    receivers.instanceMatrix.needsUpdate = true;
   } else {
-    const dish = new THREE.Group(); dish.name = 'parabolic dish engine';
-    const dishGeo = new THREE.SphereGeometry(3, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2); const dishMesh = mesh(dishGeo, materials.mirror, 'faceted dish mirror'); dishMesh.scale.y = .55; dishMesh.rotation.x = Math.PI; dish.add(dishMesh);
-    const mast = cylinder(.16, 2.2, materials.steel, 16, 'dish tracking mast'); mast.position.y = 1.1; dish.add(mast); const engine = cylinder(.38, .7, materials.hot, 20, 'Stirling receiver engine'); engine.rotation.x = Math.PI / 2; engine.position.y = 2.7; dish.add(engine); dish.position.y = .1; field.add(dish);
-    for (let i = 0; i < 8; i += 1) { const d = dish.clone(true); const a = i / 8 * Math.PI * 2; d.position.set(Math.cos(a) * 5.5, .1, Math.sin(a) * 5.5); d.scale.setScalar(.72); field.add(d); }
+    const dishMaterial = materials.mirror.clone(); dishMaterial.side = THREE.DoubleSide;
+    addCSPGridPart(field, mirrorCount, layout, new THREE.SphereGeometry(3, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), dishMaterial, 'faceted dish mirror', { y: 1.9, rx: Math.PI, sy: .55 });
+    addCSPGridPart(field, mirrorCount, layout, new THREE.CylinderGeometry(.16, .16, 1.7, 12), materials.steel, 'dish tracking mast', { y: .6 });
+    addCSPGridPart(field, mirrorCount, layout, new THREE.CylinderGeometry(.38, .38, .7, 16), materials.hot, 'Stirling receiver engine', { y: 2.3, rx: Math.PI / 2 });
   }
   return field;
 }
@@ -360,7 +392,7 @@ function fitScene(reset = false, preserveZoom = false) {
   if (!lastFitBounds || !camera || !controls) return;
   const oldDistance = camera.position.distanceTo(controls.target);
   const zoomRatio = preserveZoom ? oldDistance / lastFitDistance : 1;
-  const backward = reset ? new THREE.Vector3(.82, .65, .92).normalize() : camera.position.clone().sub(controls.target).normalize();
+  const backward = reset ? new THREE.Vector3(.82, 1.05, .92).normalize() : camera.position.clone().sub(controls.target).normalize();
   const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), backward).normalize();
   const up = new THREE.Vector3().crossVectors(backward, right).normalize();
   const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -440,22 +472,27 @@ export function initScene3D(element) {
   controls.touches.ONE = THREE.TOUCH.ROTATE; controls.touches.TWO = THREE.TOUCH.DOLLY_PAN; canvas.draggable = false; canvas.style.touchAction = 'none';
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   canvas.addEventListener('dragstart', (event) => event.preventDefault());
-  controls.addEventListener('start', () => { isInteracting = true; canvas.classList.add('is-interacting'); if (renderTick) requestAnimationFrame(renderTick); });
-  controls.addEventListener('end', () => { isInteracting = false; settleFrames = 40; canvas.classList.remove('is-interacting'); if (sceneDirty && currentSettings && currentResult) { sceneDirty = false; buildWorld(currentSettings, currentResult); } });
+  controls.addEventListener('start', () => { isInteracting = true; canvas.classList.add('is-interacting'); if (renderTick && !sceneLoopActive) { sceneLoopActive = true; requestAnimationFrame(renderTick); } });
+  controls.addEventListener('end', () => { isInteracting = false; settleFrames = 80; canvas.classList.remove('is-interacting'); if (sceneDirty && currentSettings && currentResult) { sceneDirty = false; buildWorld(currentSettings, currentResult); } });
   controls.addEventListener('change', () => { const readout = document.querySelector('#zoomResetBtn'); if (readout) readout.textContent = `${getSceneZoom()}%`; });
   createSky(); scene.add(new THREE.HemisphereLight(0x9ed1e2, 0x08120f, 1.05)); const fill = new THREE.DirectionalLight(0x6a98b4, .65); fill.position.set(-8, 12, -10); scene.add(fill);
   sun = mesh(new THREE.SphereGeometry(.5, 24, 16), materials.amber, 'animated sun'); scene.add(sun); sunLight = new THREE.DirectionalLight(0xffe0a0, 3.5); sunLight.castShadow = false; scene.add(sunLight);
   world = new THREE.Group(); world.name = 'SolarSim field world'; scene.add(world);
   resizeObserver = new ResizeObserver(() => resize()); resizeObserver.observe(canvas.parentElement); resize();
-  const assetPaths = {
-    pv: ['/manus-storage/pv-module_64eb6bcd.glb', '/models/pv-module.glb'],
-    tandem: ['/manus-storage/tandem-module_46d5bcef.glb', '/models/tandem-module.glb'],
-    heliostat: ['/models/csp-heliostat.glb'], tower: ['/models/csp-tower.glb'], trough: ['/models/csp-trough.glb'],
-    fresnel: ['/models/csp-fresnel.glb'], dish: ['/models/csp-dish.glb'], floating: ['/models/floating-pv-raft.glb'], agri: ['/models/agrivoltaic-rack.glb']
+  // The live fields use instanced engineering geometry. Keep optional GLB files
+  // in the package, but do not fetch/decode unused assets or missing catalog paths.
+  const tick = () => {
+    if (isInteracting || settleFrames > 0) {
+      const changed = controls.update(); renderer.render(scene, camera);
+      if (!isInteracting) settleFrames = changed ? settleFrames - 1 : 0;
+      if (isInteracting || settleFrames > 0) { requestAnimationFrame(tick); return; }
+      // Flush the tiny remaining OrbitControls deltas before stopping the loop,
+      // otherwise a later zoom button can apply stale pan/rotation movement.
+      controls.enableDamping = false; controls.update(); controls.enableDamping = true;
+      renderer.render(scene, camera);
+    } else if (renderScheduled) { renderer.render(scene, camera); renderScheduled = false; }
+    sceneLoopActive = false;
   };
-  const loadAsset = (key, paths, index = 0) => gltfLoader.load(paths[index], (gltf) => { assetTemplates[key] = gltf.scene; activeMode = ''; if (currentSettings && currentResult) { if (isInteracting) sceneDirty = true; else buildWorld(currentSettings, currentResult); } }, undefined, () => { if (index + 1 < paths.length) loadAsset(key, paths, index + 1); });
-  Object.entries(assetPaths).forEach(([key, paths]) => loadAsset(key, paths));
-  const tick = () => { if (isInteracting || settleFrames > 0) { controls.update(); renderer.render(scene, camera); if (!isInteracting) settleFrames -= 1; requestAnimationFrame(tick); } else if (renderScheduled) { renderer.render(scene, camera); renderScheduled = false; } };
   renderTick = tick; renderScheduled = true; tick();
 }
 
