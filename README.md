@@ -1,26 +1,54 @@
-# SolarSim — local educational demo
+# SolarSim
 
-Start with **[LOCAL_DEMO.md](LOCAL_DEMO.md)** for exact macOS setup commands. The built-in 3D simulation, scenario presets, dashboard, cost receipt and CSV export run without Docker, WebODM, an API token or physical hardware.
+SolarSim (also called Sol) simulates solar panel output for a site.
+
+**Status: imported.** The app code now lives in this repo. It is a Vite + Three.js
+web app. Run it with the commands below. The optional Python + WebODM backend
+lives under `integrations/sol/` and is not required for the demo.
+
+## Run the web app
 
 ```bash
-npm ci
+npm install
 npm run dev
 ```
 
-Open **http://localhost:3000**. Leave the Terminal running. First-time dependency installation requires internet. Preserve your existing working Sol folder and private backend `.env` when trying this update.
+Open http://localhost:3000.
 
-## Model-first interface
+Other scripts:
 
-The center stage is an interactive Three.js field. Drag to orbit, right-drag/two-finger gesture to pan, scroll/pinch to zoom, and use the percentage button to restore the fitted overview. The editorial light/dark interface keeps controls and the technical dashboard in side drawers. The local demo uses instanced geometry, disabled shadow maps and finite gesture damping to limit rendering work. Large optional GLB source assets are preserved in `public/models/` but are not downloaded or decoded by the active demo.
+```bash
+npm run build       # production build
+npm run preview     # serve the production build
+npm run check:secrets  # check that no secret is tracked by Git
+```
 
-Panel/mirror counts update the actual field. PV supports flat/hilly/water surfaces, fixed tilt or single/dual-axis tracking, and elevated agrivoltaic roofing with a repeating crop cycle. CSP disables PV-only controls and offers tower, trough, Fresnel and dish arrangements; mirror count remains editable in all four. The camera and usable map scale with the field while keeping terrain margins.
+## Layout
 
-The cost printer opens a scrollable educational receipt containing manufacturing/equipment, installation/BOS, annual and lifetime maintenance, lifecycle total, LCOE and simple payback. Cost allocations and yields are teaching assumptions, not vendor quotations or bankable predictions.
+```
+index.html        Vite entry point
+src/              app code (JS, CSS)
+public/           static assets
+integrations/sol/ optional Python + WebODM backend
+backend/          reserved slot (see docs/migration.md)
+docs/             migration checklist and handover notes
+scripts/          small helper scripts
+.env.example      variable names only, no values
+```
 
-## Optional photo mapping
+## Environment
 
-For your existing local WebODM running in Docker at `http://localhost:8000`, project `3`, run the Sol backend directly on macOS at port `5000`. Follow **[integrations/sol/README.md](integrations/sol/README.md)** and its five-photo test script. Put your token only in `integrations/sol/.env`, never in frontend code. The frontend development server proxies `/api` to the local backend.
+Copy `.env.example` to `.env.local` and fill in your own values. Never commit
+`.env.local`. Real secrets go in the host's secret settings. The optional
+`VITE_SOL_API_BASE` variable points the browser at a separate Sol API.
 
-Photo mapping requires at least five overlapping views. The backend's normalized terrain and estimates remain reviewable educational approximations. Custom coordinates and timeframe inputs, trusted-weather integration and the existing digital-only hardware boundary are retained. This visual pass did not run a real user-token WebODM scan, Docker connectivity test on your Mac or physical hardware activation.
+## Optional backend
 
-Existing CAD sources are preserved for continuity and are not connected to active hardware by this demo. Visual research is in `references/visual-research.md`. No GitHub Pages publication is required to run this package.
+The Python backend with WebODM is optional. The demo works without it. If it
+ships, see `integrations/sol/README.md` and `docs/migration.md`.
+
+## Docs
+
+- [docs/migration.md](docs/migration.md) — drop-in checklist for the export
+- [docs/handover.md](docs/handover.md) — what Colin must give
+- [LOCAL_DEMO.md](LOCAL_DEMO.md) — exact local demo setup

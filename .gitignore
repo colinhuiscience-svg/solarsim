@@ -1,3 +1,4 @@
+# Vite / Node
 node_modules
 dist
 .DS_Store
@@ -7,3 +8,27 @@ dist
 !.env.example
 !.env.public.example
 /public/models/*.glb
+
+# Secrets and keys
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+.env.local
+.env.*.local
+
+# Uploads and model files
+uploads/
+*.glb
+*.gltf
+*.bin
+
+# Python / WebODM backend
+backend/.venv/
+backend/__pycache__/
+**/__pycache__/
+*.pyc
+.venv/
+integrations/sol/.venv/
