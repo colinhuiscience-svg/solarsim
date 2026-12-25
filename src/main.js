@@ -39,12 +39,12 @@ function activeLayer() {
     || document.querySelector('.control-rail.is-open, .main-canvas.is-open');
 }
 function syncLayers() {
-  const dialog = ['#guideModal', '#receiptModal'].map($).find((layer) => layer.classList.contains('is-visible'));
+  const dialog =   ['#guideModal', '#receiptModal', '#widgetModal'].map($).find((layer) => layer.classList.contains('is-visible'));
   const drawer = document.querySelector('.control-rail.is-open, .main-canvas.is-open');
   $('.app-shell').inert = Boolean(dialog);
   $('#simulationStage').inert = Boolean(drawer || dialog);
   ['#controlsDrawer', '#dashboardDrawer'].forEach((id) => { $(id).inert = Boolean(dialog) || !$(id).classList.contains('is-open'); });
-  ['#guideModal', '#receiptModal'].forEach((id) => { $(id).inert = !$(id).classList.contains('is-visible'); });
+  ['#guideModal', '#receiptModal', '#widgetModal'].forEach((id) => { $(id).inert = !$(id).classList.contains('is-visible'); });
   $('#drawerBackdrop').inert = !drawer || Boolean(dialog);
 }
 function focusLayer(layer) { layer.querySelector('.drawer-close, .receipt-close, button')?.focus({ preventScroll: true }); }
@@ -58,6 +58,7 @@ function handleKeyboard(event) {
     event.preventDefault();
     if (layer.id === 'guideModal') closeGuide();
     else if (layer.id === 'receiptModal') closeReceipt();
+    else if (layer.id === 'widgetModal') closeWidget();
     else closeDrawers();
     return;
   }
@@ -116,6 +117,14 @@ function refreshStaticInputs() {
   $('#specificDateWrap').classList.toggle('hidden', state.season !== 'specific');
   $('#customAzimuth').classList.toggle('hidden', state.azimuth !== 'custom');
   $('#trackingNote').textContent = TRACKING_MODES[state.trackingMode || 'fixed']?.note || '';
+  const fieldAreaInput = $('#fieldArea');
+  if (fieldAreaInput) {
+    const locked = Boolean(state.siteModel?.webodm?.taskId);
+    fieldAreaInput.disabled = locked;
+    fieldAreaInput.readOnly = locked;
+    fieldAreaInput.title = locked ? 'Locked to the area mapped by WebODM.' : '';
+    fieldAreaInput.closest('.field-wrap')?.classList.toggle('is-locked', locked);
+  }
   const cspMode = state.deployment === 'csp';
   ['panelCoverage', 'trackingMode'].forEach((id) => { const element = $(`#${id}`); if (element) { element.disabled = cspMode; element.closest('.field-wrap, .field-grid')?.classList.toggle('csp-disabled', cspMode); } });
 }
@@ -274,6 +283,27 @@ function bindStaticEvents() {
   $('#drawerBackdrop').addEventListener('click', () => closeDrawers());
   $('#receiptCloseBtn').addEventListener('click', () => closeReceipt());
   $('#receiptModal').addEventListener('click', (event) => { if (event.target.id === 'receiptModal') closeReceipt(); });
+  $('#widgetModal')?.addEventListener('click', (event) => { if (event.target.id === 'widgetModal') closeWidget(); });
+  $('#widgetCloseBtn')?.addEventListener('click', closeWidget);
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('.widget-expand-btn');
+    if (!button) return;
+    if (button.dataset.widgetMetric) {
+      const card = button.closest('.metric-card');
+      const label = card?.querySelector('.metric-label')?.textContent || button.dataset.widgetMetric;
+      const value = card?.querySelector('.metric-value')?.textContent || '';
+      const unit = card?.querySelector('.metric-unit')?.textContent || '';
+      openWidget(label, `<div class="widget-metric"><span class="metric-label">${label}</span><strong class="metric-value">${value}</strong><span class="metric-unit">${unit}</span></div>`);
+    } else if (button.dataset.widgetChart) {
+      const map = { power: '#powerChart', energy: '#energyChart', efficiency: '#efficiencyChart', degradation: '#degradationChart', comparison: '#comparisonChart', cost: '#costDonut', co2: '#co2Value' };
+      const selector = map[button.dataset.widgetChart];
+      const node = selector ? $(selector) : null;
+      const title = button.dataset.widgetTitle || button.getAttribute('title') || 'Detail';
+      if (node) {
+        openWidget(title, `<div class="widget-chart">${node.innerHTML}</div>`);
+      }
+    }
+  });
   $('#exportBtn').addEventListener('click', exportCsv);
   $('#helpBtn').addEventListener('click', () => openGuide('start'));
   $('#connectionHelpBtn')?.addEventListener('click', () => openGuide('start'));
@@ -361,7 +391,8 @@ function updateScene() {
   const sceneMode = currentResult.deploymentId === 'csp' ? `${CSP_ARRANGEMENTS[state.cspArrangement || 'tower'].short} · ${formatNumber(state.panelCount)} mirrors · ${state.storage}h storage` : `${surface} · ${formatNumber(state.panelCount)} panels`;
   $('#sceneConfig').textContent = currentResult.deploymentId === 'csp' ? `${sceneMode} · mirrors only` : `${currentResult.technology.short} · ${sceneMode}`;
   $('#sceneReadout').textContent = currentResult.deploymentId === 'csp' ? 'CSP thermal system' : currentResult.technology.short;
-  const siteNote = state.siteModel?.webodm?.taskId ? ` · WebODM ${Math.round((state.siteModel.site?.confidence || 0) * 100)}% confidence` : '';
+  const siteConfidence = state.siteModel?.site?.confidence;
+  const siteNote = state.siteModel?.webodm?.taskId ? (Number.isFinite(Number(siteConfidence)) ? ` · WebODM ${Math.round(Number(siteConfidence) * 100)}% confidence` : ' · WebODM confidence not reported') : '';
   const weatherNote = weatherData?.status === 'fetched' ? ` · ${weatherData.sourceLabel}` : '';
   $('#sceneLocation').textContent = currentResult.deploymentId === 'csp' ? `${state.cspArrangement || 'tower'} arrangement · ${formatNumber(state.panelCount)} mirrors · DNI receiver model${weatherNote}` : `${state.siteModel?.terrain?.heightsM?.length === 64 ? 'WebODM mapped terrain · ' : ''}${surface} · ${formatNumber(currentResult.coverageArea)} m² active coverage${siteNote}${weatherNote}`;
   const cumulative = cumulativeEnergyAtElapsed();
@@ -369,6 +400,29 @@ function updateScene() {
   $('#sceneMetaphor').textContent = energyMetaphor(cumulative);
   $('#zoomResetBtn').textContent = `${getSceneZoom()}%`;
 }
+
+document.addEventListener('solarsim:modelbounds', (event) => {
+  const width = Number(event?.detail?.width);
+  const depth = Number(event?.detail?.depth);
+  if (!Number.isFinite(width) || !Number.isFinite(depth) || width <= 1 || depth <= 1) return;
+  if (!state.siteModel?.webodm?.taskId) return;
+  const estimate = state.siteModel?.estimate || {};
+  const scaleKnown = estimate.scaleKnown !== false && estimate.usableAreaM2 != null;
+  if (scaleKnown) return;
+  const site = state.siteModel?.site || {};
+  const bounds = state.siteModel?.terrain?.bounds || {};
+  const hasWidth = Number.isFinite(Number(site.widthM ?? bounds.widthM)) && Number(site.widthM ?? bounds.widthM) > 0;
+  const hasDepth = Number.isFinite(Number(site.depthM ?? bounds.depthM)) && Number(site.depthM ?? bounds.depthM) > 0;
+  state.siteModel = {
+    ...state.siteModel,
+    site: { ...site, widthM: hasWidth ? site.widthM : Math.round(width * 100) / 100, depthM: hasDepth ? site.depthM : Math.round(depth * 100) / 100, scaleSource: site.scaleSource || 'webodm_model_bounds', scaleKnown: false },
+    terrain: { ...(state.siteModel.terrain || {}), bounds: { widthM: hasWidth ? bounds.widthM : Math.round(width * 100) / 100, depthM: hasDepth ? bounds.depthM : Math.round(depth * 100) / 100 } },
+    estimate: { ...estimate, usableAreaM2: null, panelCount: null, systemSizeKw: null, scaleKnown: false, assumption: 'Real-world scale unknown; width/depth shown are 3D model units and may not be metres.' },
+  };
+  saveSettings(state);
+  render();
+  showToast('WebODM 3D model loaded. Real-world scale is unknown; size shown in model units.');
+});
 
 function setupSceneInteractions() {
   if (!$('#sceneCanvas')) return;
@@ -382,9 +436,10 @@ function applyWebODMSiteModel(siteModel) {
   const customCoordinates = state.location === 'custom' && Number.isFinite(Number(state.latitude)) && Number.isFinite(Number(state.longitude));
   state.siteModel = siteModel;
   const estimate = siteModel?.estimate || {};
-  const bounds = siteModel?.terrain?.bounds || {};
-  const mappedArea = Number(estimate.usableAreaM2) || (Number(bounds.widthM) * Number(bounds.depthM) * 0.65);
-  if (Number.isFinite(mappedArea) && mappedArea >= 100) state.fieldArea = Math.round(mappedArea);
+  const scaleKnown = estimate.scaleKnown !== false && estimate.usableAreaM2 != null;
+  if (scaleKnown && Number.isFinite(Number(estimate.usableAreaM2)) && Number(estimate.usableAreaM2) > 0) {
+    state.fieldArea = Math.round(Number(estimate.usableAreaM2));
+  }
   if (Number.isFinite(Number(estimate.panelCount)) && Number(estimate.panelCount) > 0) {
     state.panelCount = Math.round(Number(estimate.panelCount));
     state.systemSize = Math.max(1, state.panelCount * 0.4);
@@ -398,8 +453,9 @@ function applyWebODMSiteModel(siteModel) {
   }
   saveSettings(state);
   render();
-  const confidence = Math.round(Number(siteModel?.site?.confidence || 0) * 100);
-  showToast(`WebODM estimate applied for review · ${confidence}% confidence.`);
+  const confidenceValue = siteModel?.site?.confidence;
+  const confidence = Number.isFinite(Number(confidenceValue)) ? Math.round(Number(confidenceValue) * 100) : null;
+  showToast(confidence != null ? `WebODM estimate applied for review · ${confidence}% confidence.` : 'WebODM estimate applied for review · confidence not reported by WebODM.');
 }
 
 function setupWebODMImport() {
@@ -458,7 +514,7 @@ function energyParts(kwh) {
   return { value: formatNumber(kwh, 0), unit: 'kWh' };
 }
 
-function metric(label, value, unit, tone = '') { return `<div class="metric-card ${tone}"><span class="metric-label">${label}</span><strong class="metric-value">${value}</strong><span class="metric-unit">${unit}</span></div>`; }
+function metric(label, value, unit, tone = '') { return `<div class="metric-card ${tone}"><span class="metric-label">${label}</span><button class="widget-expand-btn" type="button" data-widget-metric="${label}" aria-label="Expand ${label}">⤢</button><strong class="metric-value">${value}</strong><span class="metric-unit">${unit}</span></div>`; }
 function receiptMetric(label, value, unit, tone = '') { return `<div class="metric-card receipt-metric ${tone}"><div class="metric-heading"><span class="metric-label">${label}</span><button class="printer-button" id="openReceiptBtn" type="button" aria-label="Print cost receipt" title="Print cost receipt"><span aria-hidden="true">⎙</span></button></div><strong class="metric-value">${value}</strong><span class="metric-unit">${unit}</span></div>`; }
 
 function renderMetrics(result) {
@@ -509,6 +565,27 @@ function closeReceipt() {
   if (!$('#receiptModal').classList.contains('is-visible')) return;
   $('#receiptModal').classList.remove('is-visible', 'is-printing');
   $('#receiptModal').setAttribute('aria-hidden', 'true');
+  syncLayers();
+  restoreFocus(dialogReturnFocus, '#openDashboardBtn');
+}
+
+function openWidget(title, bodyHtml) {
+  const modal = $('#widgetModal');
+  if (!modal) return;
+  dialogReturnFocus = document.activeElement;
+  $('#widgetTitle').textContent = title;
+  $('#widgetBody').innerHTML = bodyHtml;
+  modal.classList.add('is-visible');
+  modal.setAttribute('aria-hidden', 'false');
+  syncLayers();
+  modal.querySelector('.widget-close')?.focus({ preventScroll: true });
+}
+
+function closeWidget() {
+  const modal = $('#widgetModal');
+  if (!modal?.classList.contains('is-visible')) return;
+  modal.classList.remove('is-visible');
+  modal.setAttribute('aria-hidden', 'true');
   syncLayers();
   restoreFocus(dialogReturnFocus, '#openDashboardBtn');
 }
@@ -581,7 +658,7 @@ function render() {
   renderMetrics(currentResult);
   renderCharts(currentResult, comparisonResults);
   renderComparison(comparisonResults);
-  renderEconomics(currentResult);
+  renderEconomics(comparisonResults);
   $('#formulaRegistry').innerHTML = FORMULAS.map(([name, formula]) => `<div class="formula-row"><strong>${name}</strong><span>${formula}</span></div>`).join('');
   updateRangeOutputs();
   renderScene();
@@ -651,6 +728,7 @@ function syncRunLabels() {
 }
 
 function applyPreset(id) {
+  state.siteModel = null;
   Object.assign(state, getPreset(id));
   simulation.elapsedHours = 0;
   simulation.running = false;
