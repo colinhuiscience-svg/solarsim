@@ -496,7 +496,7 @@ function updatePanelTracking(hours) {
     dummy.position.set(item.x, item.y, item.z);
     dummy.rotation.set(trackers.mode === 'dual' ? -elevation : -item.tilt, trackers.mode === 'single' || trackers.mode === 'dual' ? azimuth : 0, 0);
     dummy.updateMatrix(); trackers.frames.setMatrixAt(index, dummy.matrix);
-    dummy.translateY(.06); dummy.updateMatrix(); trackers.panels.setMatrixAt(index, dummy.matrix);
+    dummy.translateY(.06); dummy.updateMatrix(); trackers.panels.setMatrixAt(index, dummy.matrix); trackers.push({ x, y, z, tilt });
   });
   trackers.panels.instanceMatrix.needsUpdate = true; trackers.frames.instanceMatrix.needsUpdate = true;
 }
@@ -575,7 +575,7 @@ function loadSiteModel(url) {
   fetch(url, { credentials: 'same-origin' })
     .then(async (response) => {
       if (!response.ok) {
-        const err = new Error(response.status === 404 ? 'WebODM made no 3D model for this task.' : `WebODM model download failed (HTTP ${response.status}).`);
+        const err = new Error(response.status === 404 ? 'WebODM made no 3D model for this task. Try more overlapping photos.' : `WebODM model download failed (HTTP ${response.status}).`);
         err.status = response.status;
         throw err;
       }
@@ -611,7 +611,7 @@ function loadSiteModel(url) {
       rebuildWorld();
     })
     .catch((error) => {
-      siteModelError = error?.message || 'WebODM 3D model could not be loaded.';
+      siteModelError = error?.message || 'WebODM 3D model could not be loaded. Try the scan again.';
       siteModelLoading = false;
       const status = document.querySelector('#webodmImportStatus');
       if (status) { status.textContent = siteModelError; status.dataset.state = 'error'; }
