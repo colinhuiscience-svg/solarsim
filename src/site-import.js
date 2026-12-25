@@ -108,30 +108,35 @@ export function initWebODMImport({ input, button, status, connectionCard, connec
           const confidence = Number.isFinite(Number(site.confidence)) ? Number(site.confidence) : null;
           const modelAvailable = Boolean(webodmInfo.modelAsset || webodmInfo.modelUrl);
           const usable = estimate.scanUsable !== false;
-          let summary = '';
-          if (!usable && !scaleKnown && !modelAvailable) {
-            summary = ' WebODM finished, but the photos did not produce a usable scan. Try more overlapping photos from different angles.';
+          const noUsableScan = !usable && !scaleKnown && !modelAvailable;
+          let headline = 'WebODM mapped your roof.';
+          let detail = '';
+          if (noUsableScan) {
+            headline = 'We could not read the roof area from these photos.';
+            detail = 'Add one photo that shows all four edges of the roof, then scan again.';
           } else if (scaleKnown && Number.isFinite(area) && Number.isFinite(panels)) {
-            summary = ` Estimated usable area ${Math.round(area).toLocaleString()} m² · ${panels.toLocaleString()} panels.`;
+            detail = `Estimated usable area ${Math.round(area).toLocaleString()} m² · ${panels.toLocaleString()} panels.`;
           } else {
-            summary = ' Real-world size is unknown (photos had no GPS/scale reference); area not estimated.';
+            headline = 'WebODM built a 3D model, but we could not measure the roof area.';
+            detail = 'The photos had no scale reference (GPS). Enter the area yourself or add photos with GPS.';
           }
+          const parts = [headline, detail];
           if (Number.isFinite(width) && width > 0 && Number.isFinite(depth) && depth > 0) {
-            summary += ` Mapped width ${Math.round(width)} m · depth ${Math.round(depth)} m.`;
+            parts.push(`Mapped width ${Math.round(width)} m · depth ${Math.round(depth)} m.`);
           }
           if (confidence != null) {
-            summary += ` Confidence ${Math.round(confidence * 100)}%.`;
+            parts.push(`Confidence ${Math.round(confidence * 100)}%.`);
           } else {
-            summary += ' Confidence not reported by WebODM.';
+            parts.push('Confidence not reported by WebODM.');
           }
           if (modelAvailable) {
-            summary += ' 3D model available.';
+            parts.push('3D model available.');
           } else {
-            summary += ' No 3D model was produced.';
+            parts.push('No 3D model was produced.');
           }
-          const prefix = (!usable && !scaleKnown && !modelAvailable) ? 'WebODM finished, but the photos did not make a usable scan.' : 'WebODM surface ready.';
-          setStatus(`${prefix}${summary} Review the mapped area and confidence before applying it.`, usable ? 'ready' : 'warning');
-          onToast?.('WebODM estimate ready for review.');
+          const stateKind = (noUsableScan || (!scaleKnown && !modelAvailable)) ? 'warning' : (scaleKnown ? 'ready' : 'warning');
+          setStatus(`${parts.join(' ')} Review before applying.`, stateKind);
+          onToast?.(noUsableScan ? 'WebODM scan finished, but no usable area was found.' : 'WebODM result ready for review.');
           polling = false;
           updateButton();
           return;
