@@ -401,27 +401,9 @@ function updateScene() {
   $('#zoomResetBtn').textContent = `${getSceneZoom()}%`;
 }
 
-document.addEventListener('solarsim:modelbounds', (event) => {
-  const width = Number(event?.detail?.width);
-  const depth = Number(event?.detail?.depth);
-  if (!Number.isFinite(width) || !Number.isFinite(depth) || width <= 1 || depth <= 1) return;
-  if (!state.siteModel?.webodm?.taskId) return;
-  const estimate = state.siteModel?.estimate || {};
-  const scaleKnown = estimate.scaleKnown !== false && estimate.usableAreaM2 != null;
-  if (scaleKnown) return;
-  const site = state.siteModel?.site || {};
-  const bounds = state.siteModel?.terrain?.bounds || {};
-  const hasWidth = Number.isFinite(Number(site.widthM ?? bounds.widthM)) && Number(site.widthM ?? bounds.widthM) > 0;
-  const hasDepth = Number.isFinite(Number(site.depthM ?? bounds.depthM)) && Number(site.depthM ?? bounds.depthM) > 0;
-  state.siteModel = {
-    ...state.siteModel,
-    site: { ...site, widthM: hasWidth ? site.widthM : Math.round(width * 100) / 100, depthM: hasDepth ? site.depthM : Math.round(depth * 100) / 100, scaleSource: site.scaleSource || 'webodm_model_bounds', scaleKnown: false },
-    terrain: { ...(state.siteModel.terrain || {}), bounds: { widthM: hasWidth ? bounds.widthM : Math.round(width * 100) / 100, depthM: hasDepth ? bounds.depthM : Math.round(depth * 100) / 100 } },
-    estimate: { ...estimate, usableAreaM2: null, panelCount: null, systemSizeKw: null, scaleKnown: false, assumption: 'Real-world scale unknown; width/depth shown are 3D model units and may not be metres.' },
-  };
-  saveSettings(state);
-  render();
-  showToast('WebODM 3D model loaded. Real-world scale is unknown; size shown in model units.');
+document.addEventListener('solarsim:modelbounds', () => {
+  // The 3D model bounds are in model units, not metres. Do not overwrite the
+  // mapped width/depth/area, which come from the georeferenced WebODM output.
 });
 
 function setupSceneInteractions() {
@@ -658,7 +640,7 @@ function render() {
   renderMetrics(currentResult);
   renderCharts(currentResult, comparisonResults);
   renderComparison(comparisonResults);
-  renderEconomics(comparisonResults);
+  renderEconomics(currentResult);
   $('#formulaRegistry').innerHTML = FORMULAS.map(([name, formula]) => `<div class="formula-row"><strong>${name}</strong><span>${formula}</span></div>`).join('');
   updateRangeOutputs();
   renderScene();
