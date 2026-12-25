@@ -179,13 +179,22 @@ def site_model_from_task(client: WebODMClient, task: dict) -> dict:
     status, status_code = _status(task)
     extent_bbox = _extent_bbox(task)
     srs_units = _srs_units(task)
+    raw_confidence = task.get("confidence")
+    if raw_confidence is None:
+        raw_confidence = task.get("quality")
+    try:
+        confidence = float(raw_confidence) if raw_confidence is not None else None
+        if confidence is not None and not np.isfinite(confidence):
+            confidence = None
+    except (TypeError, ValueError):
+        confidence = None
     units_lower = srs_units.lower()
     units_are_metres = units_lower in ("m", "meter", "meters", "metre", "metres")
     has_real_scale_source = bool(model_asset or extent_bbox is not None)
 
     model = {
         "schemaVersion": 1,
-        "site": {"kind": "unknown", "widthM": None, "depthM": None, "heightM": None, "latitude": None, "longitude": None, "confidence": None, "scaleSource": "webodm_pending", "scaleKnown": False},
+        "site": {"kind": "unknown", "widthM": None, "depthM": None, "heightM": None, "latitude": None, "longitude": None, "confidence": confidence, "scaleSource": "webodm_pending", "scaleKnown": False},
         "terrain": {"heightsM": [0.0] * 64, "surface": "unknown", "obstacles": [], "bounds": {"widthM": None, "depthM": None}},
         "exposure": {"grid8": [1.0] * 64, "source": "solar_model_pending", "confidence": None},
         "webodm": {"taskId": task_id, "projectId": client.project_id, "status": status, "statusCode": status_code, "task": task, "availableAssets": available_assets, "modelAsset": model_asset, "modelEndpoint": f"/api/webodm/scan/{task_id}/model", "extent": extent_bbox, "srsUnits": srs_units or None, "modelAvailable": bool(model_asset)},
@@ -234,6 +243,7 @@ def site_model_from_task(client: WebODMClient, task: dict) -> dict:
             model["webodm"]["warning"] = f"WebODM DTM/DSM could not be read: {exc}"
             model["estimate"] = {"usableAreaM2": None, "panelCount": None, "systemSizeKw": None, "scaleKnown": False, "scanUsable": has_real_scale_source, "assumption": "WebODM DTM/DSM could not be read, so the area is unknown."}
             logger.info("WebODM scan %s: raster read failed (%s); area unknown.", task_id, exc)
+            # fall through to extent fallback below by clearing raster_bytes
             raster_bytes = None
             asset_used = None
 
@@ -246,10 +256,11 @@ def site_model_from_task(client: WebODMClient, task: dict) -> dict:
 
             if degenerate:
                 model["webodm"]["warning"] = "WebODM completed, but the DTM/DSM bounds were empty or invalid, so the real-world size is unknown."
-                model["site"].update({"kind": "land", "widthM": None if not np.isfinite(width) else round(float(width), 2), "depthM": None if not np.isfinite(depth) else round(float(depth), 2), "heightM": None, "latitude": None, "longitude": None, "confidence": None, "scaleSource": site_scale_source, "scaleKnown": False})
+                model["site"].update({"kind": "land", "widthM": None if not np.isfinite(width) else round(float(width), 2), "depthM": None if not np.isfinite(depth) else round(float(depth), 2), "heightM": None, "latitude": None, "longitude": None, "confidence": confidence, "scaleSource": site_scale_source, "scaleKnown": False})
                 model["terrain"].update({"heightsM": heights, "surface": "unknown", "bounds": {"widthM": None if not np.isfinite(width) else round(float(width), 2), "depthM": None if not np.isfinite(depth) else round(float(depth), 2)}})
                 model["estimate"] = {"usableAreaM2": None, "panelCount": None, "systemSizeKw": None, "scaleKnown": False, "scanUsable": has_real_scale_source, "assumption": "WebODM returned an empty or invalid footprint, so the area is unknown. Review the 3D model before deciding."}
                 logger.info("WebODM scan %s: asset=%s degenerate bounds (width=%s depth=%s); area unknown.", task_id, asset_used, width, depth)
+                # no return; continue to allow extent fallback? We already have raster, so return.
                 model["webodm"]["availableAssets"] = available_assets
                 return model
 
@@ -272,7 +283,7 @@ def site_model_from_task(client: WebODMClient, task: dict) -> dict:
                 except Exception:
                     height_m = None
 
-            model["site"].update({"kind": "land", "widthM": round(float(width), 2), "depthM": round(float(depth), 2), "heightM": height_m, "latitude": round(float(center_y), 6) if is_geographic else None, "longitude": round(float(center_x), 6) if is_geographic else None, "confidence": None, "scaleSource": site_scale_source, "scaleKnown": scale_known})
+            model["site"].update({"kind": "land", "widthM": round(float(width), 2), "depthM": round(float(depth), 2), "heightM": height_m, "latitude": round(float(center_y), 6) if is_geographic else None, "longitude": round(float(center_x), 6) if is_geographic else None, "confidence": confidence, "scaleSource": site_scale_source, "scaleKnown": scale_known})
             model["terrain"].update({"heightsM": heights, "surface": "hilly" if (max(heights) - min(heights)) > 0.12 else "flat", "bounds": {"widthM": round(float(width), 2), "depthM": round(float(depth), 2)}})
             model["estimate"] = estimate
             model["exposure"] = {"grid8": [1.0] * 64, "source": "solar_model_pending", "confidence": None}
@@ -281,6 +292,7 @@ def site_model_from_task(client: WebODMClient, task: dict) -> dict:
                 model["webodm"]["warning"] = (model["webodm"].get("warning") or "") + " No 3D model was produced by WebODM."
             return model
 
+    # No readable raster: try extent from task (metre units only).
     if rasterio is None or MemoryFile is None:
         model["webodm"]["warning"] = "Install rasterio to parse WebODM DTM/DSM outputs into dimensions."
         logger.info("WebODM scan %s: rasterio unavailable; area unknown.", task_id)
@@ -291,7 +303,7 @@ def site_model_from_task(client: WebODMClient, task: dict) -> dict:
         if np.isfinite(width) and np.isfinite(depth) and width > 0 and depth > 0:
             usable_area = width * depth * 0.65
             panel_count = max(1, int(usable_area / 2.2))
-            model["site"].update({"kind": "land", "widthM": round(float(width), 2), "depthM": round(float(depth), 2), "heightM": None, "latitude": None, "longitude": None, "confidence": None, "scaleSource": "webodm_extent", "scaleKnown": True})
+            model["site"].update({"kind": "land", "widthM": round(float(width), 2), "depthM": round(float(depth), 2), "heightM": None, "latitude": None, "longitude": None, "confidence": confidence, "scaleSource": "webodm_extent", "scaleKnown": True})
             model["terrain"].update({"heightsM": [0.0] * 64, "surface": "unknown", "bounds": {"widthM": round(float(width), 2), "depthM": round(float(depth), 2)}})
             model["estimate"] = {"usableAreaM2": round(usable_area, 1), "panelCount": panel_count, "systemSizeKw": round(panel_count * 0.4, 1), "scaleKnown": True, "scanUsable": True, "assumption": "65% of mapped footprint usable; 2.2 m² per educational model panel; review before design decisions."}
             model["exposure"] = {"grid8": [1.0] * 64, "source": "solar_model_pending", "confidence": None}
@@ -300,11 +312,12 @@ def site_model_from_task(client: WebODMClient, task: dict) -> dict:
                 model["webodm"]["warning"] = "WebODM produced no 3D model, but dimensions came from the task extent."
             return model
 
+    # No real scale available.
     if extent_bbox is not None and not units_are_metres:
         width = abs(extent_bbox[2] - extent_bbox[0])
         depth = abs(extent_bbox[3] - extent_bbox[1])
         if np.isfinite(width) and np.isfinite(depth) and width > 0 and depth > 0:
-            model["site"].update({"kind": "land", "widthM": round(float(width), 2), "depthM": round(float(depth), 2), "heightM": None, "latitude": None, "longitude": None, "confidence": None, "scaleSource": "webodm_extent_unscaled", "scaleKnown": False})
+            model["site"].update({"kind": "land", "widthM": round(float(width), 2), "depthM": round(float(depth), 2), "heightM": None, "latitude": None, "longitude": None, "confidence": confidence, "scaleSource": "webodm_extent_unscaled", "scaleKnown": False})
             model["terrain"].update({"heightsM": [0.0] * 64, "surface": "unknown", "bounds": {"widthM": round(float(width), 2), "depthM": round(float(depth), 2)}})
 
     if not model_asset and extent_bbox is None:
