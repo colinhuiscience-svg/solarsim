@@ -6,7 +6,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from flask import Flask, jsonify, request
+from flask import Flask, Response, jsonify, request
 from flask_cors import CORS
 from dotenv import load_dotenv
 
@@ -25,9 +25,11 @@ MAX_WEBODM_PHOTOS = int(os.getenv("SOL_MAX_WEBODM_PHOTOS", "40"))
 SCAN_COOLDOWN_SECONDS = int(os.getenv("SOL_SCAN_COOLDOWN_SECONDS", "30"))
 _last_scan_by_ip: dict[str, float] = {}
 
+_model_cache: dict[str, tuple[str, str, bytes]] = {}
+
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
-allowed_origins = [item.strip() for item in os.getenv("SOL_ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",") if item.strip()]
+allowed_origins = [item.strip() for item in os.getenv("SOL_ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001,http://localhost:5173,http://127.0.0.1:5173").split(",") if item.strip()]
 CORS(app, resources={r"/api/*": {"origins": allowed_origins}})
 
 
@@ -143,6 +145,27 @@ def get_webodm_scan(task_id: str):
     except Exception as exc:
         app.logger.exception("WebODM task status failed")
         return error_response(f"WebODM status check failed: {exc}", 502)
+
+
+@app.get("/api/webodm/scan/<string:task_id>/model")
+def get_webodm_model(task_id: str):
+    """Stream a reconstructed 3D model produced by WebODM for a completed task."""
+    try:
+        client = WebODMClient()
+        cached = _model_cache.get(task_id)
+        if cached is None:
+            result = client.download_model(task_id)
+            if not result:
+                return error_response("WebODM completed, but no textured 3D model (GLB or PLY) was available for this task.", 404)
+            cached = result
+            _model_cache[task_id] = cached
+        asset_name, content_type, data = cached
+        return Response(data, mimetype=content_type, headers={"X-Sol-Model-Asset": asset_name, "Content-Disposition": f'inline; filename="{asset_name}"'})
+    except WebODMError as exc:
+        return error_response(str(exc), 503)
+    except Exception as exc:
+        app.logger.exception("WebODM model download failed")
+        return error_response(f"WebODM model download failed: {exc}", 502)
 
 
 @app.post("/api/analyze")
