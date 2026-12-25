@@ -123,3 +123,65 @@ def test_webodm_normal_bounds_produce_positive_area(monkeypatch):
     assert model["estimate"]["scaleKnown"] is True
     assert model["site"]["widthM"] == 10.0
     assert model["site"]["depthM"] == 10.0
+
+
+def test_webodm_no_usable_surface_sets_scan_unusable(monkeypatch):
+    monkeypatch.setenv("WEBODM_URL", "http://127.0.0.1:8000")
+    monkeypatch.setenv("WEBODM_TOKEN", "test-token")
+    monkeypatch.setenv("WEBODM_PROJECT_ID", "3")
+    import webodm
+
+    class _ClientNoSurface:
+        project_id = "3"
+
+        def download(self, task_id, asset_name):
+            return None
+
+    model = webodm.site_model_from_task(
+        _ClientNoSurface(),
+        {"id": 11, "status": 40, "statusLabel": "completed", "available_assets": []},
+    )
+    assert model["estimate"]["usableAreaM2"] is None
+    assert model["estimate"]["scanUsable"] is False
+    assert model["webodm"]["modelAvailable"] is False
+    assert model["webodm"]["modelAsset"] is None
+    warning = (model["webodm"].get("warning") or "").lower()
+    assert "photos" in warning or "reconstruct" in warning or "surface" in warning
+
+
+def test_webodm_model_available_flag_false_when_absent(monkeypatch):
+    monkeypatch.setenv("WEBODM_URL", "http://127.0.0.1:8000")
+    monkeypatch.setenv("WEBODM_TOKEN", "test-token")
+    monkeypatch.setenv("WEBODM_PROJECT_ID", "3")
+    import webodm
+
+    class _ClientNoRaster:
+        project_id = "3"
+
+        def download(self, task_id, asset_name):
+            return None
+
+    model = webodm.site_model_from_task(
+        _ClientNoRaster(),
+        {"id": 12, "status": 40, "statusLabel": "completed", "available_assets": ["orthophoto.tif"]},
+    )
+    assert model["webodm"]["modelAvailable"] is False
+    assert model["webodm"]["modelAsset"] is None
+
+
+def test_webodm_failed_status_is_not_usable(monkeypatch):
+    monkeypatch.setenv("WEBODM_URL", "http://127.0.0.1:8000")
+    monkeypatch.setenv("WEBODM_TOKEN", "test-token")
+    monkeypatch.setenv("WEBODM_PROJECT_ID", "3")
+    import webodm
+
+    class _Client:
+        project_id = "3"
+
+        def download(self, task_id, asset_name):
+            return None
+
+    model = webodm.site_model_from_task(_Client(), {"id": 13, "status": 30, "statusLabel": "failed"})
+    assert model["estimate"]["usableAreaM2"] is None
+    assert model["estimate"]["scanUsable"] is False
+    assert model["webodm"]["status"] == "failed"
