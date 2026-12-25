@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
 
 let canvas;
 let renderer;
@@ -10,6 +12,13 @@ let world;
 let sun;
 let sunLight;
 let activeMode = '';
+let currentElapsedHours = 0;
+let siteModelUrl = null;
+let siteModelGroup = null;
+let siteModelError = null;
+let siteModelLoading = false;
+const gltfLoader = new GLTFLoader();
+const plyLoader = new PLYLoader();
 let currentSettings;
 let currentResult;
 let resizeObserver;
@@ -238,9 +247,36 @@ function createPVField(settings, result) {
   const field = new THREE.Group(); field.name = 'detailed PV field';
   const surface = result.deployment.surface || settings.surface || 'flat';
   const layout = pvLayout(settings);
-  field.add(createGround(surface, layout.width, layout.depth));
-  const siteTerrain = createSiteTerrain(settings, layout);
-  if (siteTerrain) field.add(siteTerrain);
+  const siteUrl = settings?.siteModel?.webodm?.modelUrl || null;
+  const useSiteModel = Boolean(siteUrl && siteUrl === siteModelUrl);
+  if (useSiteModel && siteModelGroup) {
+    const model = siteModelGroup.clone(true);
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3());
+    const scale = Math.min(layout.width / Math.max(size.x, 1), layout.depth / Math.max(size.z, 1)) * 0.9;
+    const center = box.getCenter(new THREE.Vector3());
+    const wrapper = new THREE.Group();
+    wrapper.name = 'WebODM reconstructed model';
+    wrapper.add(model);
+    wrapper.scale.setScalar(scale);
+    wrapper.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+    field.add(wrapper);
+  } else if (useSiteModel && siteModelError) {
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(layout.width, layout.depth), new THREE.MeshBasicMaterial({ color: 0x333333, transparent: true, opacity: .6 }));
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.y = -.1;
+    plane.name = 'WebODM model unavailable';
+    field.add(plane);
+  } else if (useSiteModel) {
+    // loading: keep a neutral grid placeholder instead of the stock model.
+    const grid = new THREE.GridHelper(Math.max(layout.width, layout.depth), 20, 0x444444, 0x222222);
+    grid.position.y = -.1;
+    field.add(grid);
+  } else {
+    field.add(createGround(surface, layout.width, layout.depth));
+    const siteTerrain = createSiteTerrain(settings, layout);
+    if (siteTerrain) field.add(siteTerrain);
+  }
   addAccessPaths(field, layout, surface);
   const kind = settings.technology === 'tandem' || settings.technology === 'longi' ? 'tandem' : settings.technology;
   const { count, visual, cols, rows, spacingX, spacingZ, rowZ } = layout;
@@ -354,7 +390,24 @@ function createCSPField(settings) {
   const mirrorCount = Math.max(1, Math.round(Number(settings.panelCount) || 250));
   const arrangement = settings.cspArrangement || 'tower';
   const layout = cspLayout(mirrorCount, arrangement);
-  const field = new THREE.Group(); field.name = 'detailed CSP thermal field'; field.add(createGround(terrain, layout.width, layout.depth, desert));
+  const field = new THREE.Group(); field.name = 'detailed CSP thermal field';
+  const siteUrl = settings?.siteModel?.webodm?.modelUrl || null;
+  const useSiteModel = Boolean(siteUrl && siteUrl === siteModelUrl);
+  if (useSiteModel && siteModelGroup) {
+    const model = siteModelGroup.clone(true);
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3());
+    const scale = Math.min(layout.width / Math.max(size.x, 1), layout.depth / Math.max(size.z, 1)) * 0.9;
+    const center = box.getCenter(new THREE.Vector3());
+    const wrapper = new THREE.Group();
+    wrapper.name = 'WebODM reconstructed model';
+    wrapper.add(model);
+    wrapper.scale.setScalar(scale);
+    wrapper.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+    field.add(wrapper);
+  } else {
+    field.add(createGround(terrain, layout.width, layout.depth, desert));
+  }
   field.userData.mapBounds = { width: layout.width, depth: layout.depth, margin: 4 }; field.userData.mirrorCount = mirrorCount;
   if (arrangement === 'tower') {
     const tower = new THREE.Group(); tower.name = 'central receiver tower';
@@ -497,7 +550,84 @@ export function initScene3D(element) {
 }
 
 function resize() { if (!renderer || !canvas) return; const rect = canvas.parentElement.getBoundingClientRect(); renderer.setSize(rect.width, rect.height, false); camera.aspect = rect.width / Math.max(rect.height, 1); camera.updateProjectionMatrix(); fitScene(false, true); renderer.render(scene, camera); renderScheduled = false; }
-export function updateScene3D(settings, result, elapsedHours) { if (!world || !result) return; currentSettings = settings; currentResult = result; const mode = result.deploymentId === 'csp' ? `csp-${settings.cspArrangement || 'tower'}-${settings.location}-${settings.surface}-${settings.panelCount}` : `${settings.deployment}-${settings.technology}-${settings.panelCount}-${settings.panelCoverage}-${settings.fieldArea}-${settings.surface}-${settings.trackingMode || 'fixed'}-${settings.tilt}`; if (mode !== activeMode || !world.children.length) buildWorld(settings, result); animateSun(elapsedHours); if (settings.deployment === 'agri') updateCropCycle(elapsedHours); if (!isInteracting) renderer.render(scene, camera); renderScheduled = false; }
+function notifyModelBounds(group) {
+  if (!group) return;
+  try {
+    const box = new THREE.Box3().setFromObject(group);
+    const size = box.getSize(new THREE.Vector3());
+    const width = Number(size.x);
+    const depth = Number(size.z);
+    if (Number.isFinite(width) && width > 1 && Number.isFinite(depth) && depth > 1) {
+      document.dispatchEvent(new CustomEvent('solarsim:modelbounds', { detail: { width, depth } }));
+    }
+  } catch (error) {
+    // Bounds are optional; ignore failures.
+  }
+}
+
+function loadSiteModel(url) {
+  if (!url || siteModelLoading) return;
+  if (url === siteModelUrl && (siteModelGroup || siteModelError)) return;
+  siteModelUrl = url;
+  siteModelGroup = null;
+  siteModelError = null;
+  siteModelLoading = true;
+  fetch(url, { credentials: 'same-origin' })
+    .then(async (response) => {
+      if (!response.ok) {
+        const err = new Error(response.status === 404 ? 'WebODM made no 3D model for this task.' : `WebODM model download failed (HTTP ${response.status}).`);
+        err.status = response.status;
+        throw err;
+      }
+      const blob = await response.blob();
+      const header = response.headers.get('X-Sol-Model-Asset') || '';
+      const name = header || url.split('/').pop() || '';
+      const isPly = /\.ply$/i.test(name) || blob.type.includes('ply') || blob.type.includes('text/plain');
+      const objectUrl = URL.createObjectURL(blob);
+      if (isPly) {
+        return new Promise((resolve, reject) => {
+          plyLoader.load(objectUrl, (geometry) => {
+            const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: geometry.hasAttribute('color'), roughness: .85, metalness: 0 }));
+            const group = new THREE.Group(); group.add(mesh);
+            // WebODM georeferenced PLY is typically Z-up; rotate to Y-up.
+            group.rotation.x = -Math.PI / 2;
+            URL.revokeObjectURL(objectUrl);
+            resolve(group);
+          }, undefined, (err) => { URL.revokeObjectURL(objectUrl); reject(err); });
+        });
+      }
+      return new Promise((resolve, reject) => {
+        gltfLoader.load(objectUrl, (gltf) => {
+          const scene = gltf.scene || gltf.scenes?.[0] || null;
+          URL.revokeObjectURL(objectUrl);
+          resolve(scene);
+        }, undefined, (err) => { URL.revokeObjectURL(objectUrl); reject(err); });
+      });
+    })
+    .then((group) => {
+      siteModelGroup = group;
+      siteModelLoading = false;
+      notifyModelBounds(siteModelGroup);
+      rebuildWorld();
+    })
+    .catch((error) => {
+      siteModelError = error?.message || 'WebODM 3D model could not be loaded.';
+      siteModelLoading = false;
+      const status = document.querySelector('#webodmImportStatus');
+      if (status) { status.textContent = siteModelError; status.dataset.state = 'error'; }
+      rebuildWorld();
+    });
+}
+
+function rebuildWorld() {
+  if (!currentSettings || !currentResult) return;
+  activeMode = '';
+  buildWorld(currentSettings, currentResult);
+  animateSun(currentElapsedHours);
+  if (!isInteracting) renderer.render(scene, camera);
+}
+
+export function updateScene3D(settings, result, elapsedHours) { if (!world || !result) return; currentSettings = settings; currentResult = result; currentElapsedHours = elapsedHours || 0; const siteUrl = settings?.siteModel?.webodm?.modelUrl || null; if (siteUrl && siteUrl !== siteModelUrl) loadSiteModel(siteUrl); const mode = result.deploymentId === 'csp' ? `csp-${settings.cspArrangement || 'tower'}-${settings.location}-${settings.surface}-${settings.panelCount}` : `${settings.deployment}-${settings.technology}-${settings.panelCount}-${settings.panelCoverage}-${settings.fieldArea}-${settings.surface}-${settings.trackingMode || 'fixed'}-${settings.tilt}`; if (mode !== activeMode || !world.children.length) buildWorld(settings, result); animateSun(elapsedHours); if (settings.deployment === 'agri') updateCropCycle(elapsedHours); if (!isInteracting) renderer.render(scene, camera); renderScheduled = false; }
 export function zoomScene3D(direction) { if (!camera || !controls) return; const offset = camera.position.clone().sub(controls.target).multiplyScalar(direction > 0 ? .86 : 1.16).clampLength(controls.minDistance, controls.maxDistance); camera.position.copy(controls.target).add(offset); controls.update(); }
 export function resetScene3D() { if (!camera || !controls) return; fitScene(true); }
 export function getSceneZoom() { if (!camera || !controls) return 100; return Math.round(lastFitDistance / camera.position.distanceTo(controls.target) * 100); }
