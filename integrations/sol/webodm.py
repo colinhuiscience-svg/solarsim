@@ -38,6 +38,41 @@ class WebODMError(RuntimeError):
 MIN_WEBODM_PHOTOS = 5
 
 
+# WebODM/ODM option profiles. "high" is the default quality profile; "fallback"
+# is a lighter profile for machines that cannot finish the high-quality run.
+WEBODM_OPTION_PROFILES = {
+    "high": [
+        {"name": "feature-quality", "value": "high"},
+        {"name": "min-num-features", "value": 16000},
+        {"name": "pc-quality", "value": "high"},
+        {"name": "mesh-octree-depth", "value": 11},
+        {"name": "mesh-size", "value": 300000},
+        {"name": "orthophoto-resolution", "value": 2},
+        {"name": "dem-resolution", "value": 2},
+        {"name": "dsm", "value": True},
+        {"name": "dtm", "value": True},
+    ],
+    "fallback": [
+        {"name": "feature-quality", "value": "medium"},
+        {"name": "min-num-features", "value": 8000},
+        {"name": "pc-quality", "value": "medium"},
+        {"name": "mesh-octree-depth", "value": 9},
+        {"name": "mesh-size", "value": 100000},
+        {"name": "orthophoto-resolution", "value": 5},
+        {"name": "dem-resolution", "value": 5},
+        {"name": "dsm", "value": True},
+    ],
+}
+
+
+def get_task_options(profile: str = "high") -> list[dict]:
+    """Return a copy of the named WebODM option profile (default: high)."""
+    profile = (profile or "high").strip().lower()
+    if profile not in WEBODM_OPTION_PROFILES:
+        profile = "high"
+    return [dict(item) for item in WEBODM_OPTION_PROFILES[profile]]
+
+
 class WebODMClient:
     def __init__(self) -> None:
         self.base_url = os.getenv("WEBODM_URL", "").rstrip("/")
@@ -261,6 +296,51 @@ def site_model_from_task(client: WebODMClient, task: dict) -> dict:
                 model["estimate"] = {"usableAreaM2": None, "panelCount": None, "systemSizeKw": None, "scaleKnown": False, "scanUsable": has_real_scale_source, "assumption": "WebODM returned an empty or invalid footprint, so the area is unknown. Review the 3D model before deciding."}
                 logger.info("WebODM scan %s: asset=%s degenerate bounds (width=%s depth=%s); area unknown.", task_id, asset_used, width, depth)
                 # no return; continue to allow extent fallback? We already have raster, so return.
+                model["webodm"]["availableAssets"] = available_assets
+                return model
+
+            # Detect sparse or flat reconstructions before trusting the area.
+            band_array = np.asarray(band) if band is not None else None
+            valid_pixels = 0
+            total_pixels = 0
+            nonzero_pixels = 0
+            height_range = 0.0
+            sparse = False
+            flat = False
+            if band_array is not None and band_array.size:
+                total_pixels = int(band_array.size)
+                finite_mask = np.isfinite(band_array)
+                valid_pixels = int(finite_mask.sum())
+                if valid_pixels > 0:
+                    valid_values = band_array[finite_mask]
+                    nonzero_pixels = int(np.count_nonzero(np.abs(valid_values) > 1e-9))
+                    try:
+                        height_range = float(np.nanmax(valid_values) - np.nanmin(valid_values))
+                    except Exception:
+                        height_range = 0.0
+                sparse_threshold = max(4, int(total_pixels * 0.05))
+                if valid_pixels < sparse_threshold or nonzero_pixels < max(3, int(total_pixels * 0.05)):
+                    sparse = True
+                if valid_pixels >= sparse_threshold and height_range < 0.01:
+                    flat = True
+
+            if sparse or flat:
+                if sparse:
+                    msg = f"WebODM reconstruction is too sparse ({valid_pixels} of {total_pixels} valid DSM cells). Try more overlapping photos from different angles."
+                else:
+                    msg = "WebODM DSM is flat or empty; the surface did not reconstruct. Try photos with more overlap and a visible reference object for scale."
+                model["webodm"]["warning"] = msg
+                width_out = round(float(width), 2) if np.isfinite(width) and width > 0 else None
+                depth_out = round(float(depth), 2) if np.isfinite(depth) and depth > 0 else None
+                height_out = None
+                try:
+                    height_out = round(float(np.nanmax(band) - np.nanmin(band)), 2)
+                except Exception:
+                    height_out = None
+                model["site"].update({"kind": "land", "widthM": width_out, "depthM": depth_out, "heightM": height_out, "latitude": None, "longitude": None, "confidence": confidence, "scaleSource": site_scale_source, "scaleKnown": False})
+                model["terrain"].update({"heightsM": heights, "surface": "unknown", "bounds": {"widthM": width_out, "depthM": depth_out}})
+                model["estimate"] = {"usableAreaM2": None, "panelCount": None, "systemSizeKw": None, "scaleKnown": False, "scanUsable": False, "assumption": msg}
+                logger.info("WebODM scan %s: asset=%s sparse=%s flat=%s valid=%d/%d; area unknown.", task_id, asset_used, sparse, flat, valid_pixels, total_pixels)
                 model["webodm"]["availableAssets"] = available_assets
                 return model
 
