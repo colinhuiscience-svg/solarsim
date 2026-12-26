@@ -13,22 +13,40 @@ from dotenv import load_dotenv
 from analysis import analyze_image
 from hardware import build_hardware_packet
 from physics import run_solar_timeseries
-from webodm import WebODMClient, WebODMError, site_model_from_task
+from webodm import WebODMClient, WebODMError, site_model_from_task, get_task_options
 from weather import WeatherError, get_weather
 
 load_dotenv()
 
-MAX_UPLOAD_BYTES = int(os.getenv("SOL_MAX_UPLOAD_BYTES", str(100 * 1024 * 1024)))
-ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+MAX_UPLOAD_BYTES = int(os.getenv("SOL_MAX_UPLOAD_BYTES", "0") or 0)
+ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
+HEIC_EXTENSIONS = {".heic", ".heif"}
+
+
+def _convert_heic_to_jpeg(data: bytes, filename: str) -> tuple[bytes, str]:
+    """Convert a HEIC/HEIF image to JPEG bytes. Returns (jpeg_bytes, new_filename)."""
+    try:
+        import io
+        from PIL import Image
+        import pillow_heif
+        pillow_heif.register_heif_opener()
+        image = Image.open(io.BytesIO(data))
+        converted = io.BytesIO()
+        image.convert("RGB").save(converted, format="JPEG", quality=92)
+        stem = Path(filename).stem or "photo"
+        return converted.getvalue(), f"{stem}.jpg"
+    except Exception as exc:
+        raise ValueError(f"Could not convert HEIC file '{filename}' to JPEG: {exc}")
 MIN_WEBODM_PHOTOS = 5
-MAX_WEBODM_PHOTOS = int(os.getenv("SOL_MAX_WEBODM_PHOTOS", "40"))
+MAX_WEBODM_PHOTOS = int(os.getenv("SOL_MAX_WEBODM_PHOTOS", "200"))
 SCAN_COOLDOWN_SECONDS = int(os.getenv("SOL_SCAN_COOLDOWN_SECONDS", "30"))
 _last_scan_by_ip: dict[str, float] = {}
 
 _model_cache: dict[str, tuple[str, str, bytes]] = {}
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
+if MAX_UPLOAD_BYTES > 0:
+    app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
 allowed_origins = [item.strip() for item in os.getenv("SOL_ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001,http://localhost:5173,http://127.0.0.1:5173").split(",") if item.strip()]
 CORS(app, resources={r"/api/*": {"origins": allowed_origins}})
 
@@ -39,7 +57,9 @@ def error_response(message: str, status: int = 400):
 
 @app.errorhandler(413)
 def request_too_large(_error):
-    return error_response(f"Image is larger than the {MAX_UPLOAD_BYTES // (1024 * 1024)} MB upload limit.", 413)
+    if MAX_UPLOAD_BYTES > 0:
+        return error_response(f"Request is larger than the {MAX_UPLOAD_BYTES // (1024 * 1024)} MB upload limit.", 413)
+    return error_response("Request is too large for the server.", 413)
 
 
 @app.get("/api/health")
@@ -110,12 +130,28 @@ def start_webodm_scan():
             if not upload.filename:
                 continue
             suffix = Path(upload.filename).suffix.lower()
-            if suffix not in ALLOWED_EXTENSIONS or (upload.mimetype and not upload.mimetype.startswith("image/")):
-                return error_response("WebODM accepts only JPG, PNG, and WEBP image files.")
-            payload.append((upload.filename, upload.read(), upload.mimetype or "application/octet-stream"))
+            if suffix not in ALLOWED_EXTENSIONS or (upload.mimetype and not upload.mimetype.startswith("image/") and suffix not in HEIC_EXTENSIONS):
+                return error_response("WebODM accepts only JPG, PNG, WEBP, HEIC, and HEIF image files.")
+            data = upload.read()
+            filename = upload.filename
+            mimetype = upload.mimetype or "application/octet-stream"
+            if suffix in HEIC_EXTENSIONS:
+                try:
+                    data, filename = _convert_heic_to_jpeg(data, filename)
+                    mimetype = "image/jpeg"
+                except ValueError as exc:
+                    return error_response(str(exc))
+            payload.append((filename, data, mimetype))
         if len(payload) < MIN_WEBODM_PHOTOS:
             return error_response(f"WebODM needs at least {MIN_WEBODM_PHOTOS} valid image files.")
-        options = json.loads(request.form.get("options", "[]")) if request.form.get("options") else []
+        profile = (request.form.get("profile") or "high").strip().lower()
+        if request.form.get("options"):
+            try:
+                options = json.loads(request.form.get("options", "[]"))
+            except (ValueError, TypeError):
+                options = get_task_options(profile)
+        else:
+            options = get_task_options(profile)
         task = client.create_task(payload, options=options)
         _last_scan_by_ip[client_ip] = now
         return jsonify({"status": "queued", "taskId": task.get("id"), "projectId": client.project_id, "webodm": task}), 202
@@ -175,13 +211,20 @@ def analyze():
         return error_response("Send one image file in the multipart field named 'image'.")
     suffix = Path(upload.filename).suffix.lower()
     if suffix not in ALLOWED_EXTENSIONS:
-        return error_response("Supported image formats are JPG, PNG, and WEBP.")
-    if upload.mimetype and not upload.mimetype.startswith("image/"):
+        return error_response("Supported image formats are JPG, PNG, WEBP, HEIC, and HEIF.")
+    if upload.mimetype and not upload.mimetype.startswith("image/") and suffix not in HEIC_EXTENSIONS:
         return error_response("The uploaded file must have an image MIME type.")
 
     try:
+        data = upload.read()
+        if suffix in HEIC_EXTENSIONS:
+            try:
+                data, filename = _convert_heic_to_jpeg(data, upload.filename)
+                suffix = ".jpg"
+            except ValueError as exc:
+                return error_response(str(exc))
         with tempfile.NamedTemporaryFile(prefix="sol-", suffix=suffix, delete=False) as temp:
-            upload.save(temp)
+            temp.write(data)
             temp_path = Path(temp.name)
         try:
             analysis = analyze_image(temp_path)
