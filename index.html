@@ -1,1 +1,248 @@
-PLACEHOLDER_INDEX
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#080b12" />
+    <meta name="description" content="SolarSim is an educational visual model for exploring solar performance, cost, degradation, and design trade-offs." />
+    <title>SolarSim — An educational solar system model</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <main class="simulation-stage" id="simulationStage" aria-label="Interactive solar model simulation">
+        <div class="stage-chrome">
+          <div class="stage-brand"><div class="stage-brand-mark" aria-hidden="true">☼</div><div><span class="eyebrow accent-text">INTERACTIVE MODEL</span><strong>SolarSim / System View</strong></div></div>
+          <div class="stage-actions"><button class="stage-control-button" id="themeToggleBtn" type="button" aria-pressed="false" title="Switch to dark theme"><span class="theme-swatch" aria-hidden="true">◐</span><span id="themeToggleLabel">Light theme</span></button><button class="stage-control-button" id="openControlsBtn" type="button" aria-expanded="false" aria-controls="controlsDrawer">Controls <span>⌘K</span></button><button class="stage-control-button" id="openDashboardBtn" type="button" aria-expanded="false" aria-controls="dashboardDrawer">Technical dashboard <span>↗</span></button><button class="stage-run-button" id="stageSimulateBtn" type="button"><span id="stageSimulateIcon">▶</span><span id="stageSimulateLabel">Run model</span></button></div>
+        </div>
+        <div class="stage-caption"><div><span class="eyebrow">INTERACTIVE 3D SYSTEM MODEL</span><h1>Observe the <em>system.</em></h1><p>Move the model and compare how place, design, and time shape energy and cost.</p></div><div class="stage-readout"><span>ACTIVE SCENE</span><strong id="sceneReadout">—</strong><small id="sceneLocation">—</small></div></div>
+        <div class="scene-viewport" id="sceneViewport" aria-label="Draggable and zoomable solar system model">
+          <div class="scene-grain"></div>
+          <canvas id="sceneCanvas" role="img" aria-label="Interactive detailed 3D solar field and CSP thermal plant model"></canvas>
+          <div class="scene-overlay scene-overlay-top"><span class="live-pip"></span><span id="sceneStatus">MODEL READY</span><span class="scene-divider"></span><span id="sceneClock">06:00</span><span class="mono">LOCAL SOLAR TIME</span></div>
+          <div class="scene-overlay scene-overlay-bottom"><div><span class="eyebrow">SELECTED SYSTEM</span><strong id="sceneConfig">—</strong></div><div><span class="eyebrow">GENERATED ENERGY</span><strong id="sceneEnergy">0 kWh</strong></div><div><span class="eyebrow">POWER METAPHOR</span><strong id="sceneMetaphor">—</strong></div></div>
+          <div class="scene-controls"><button id="zoomOutBtn" type="button" aria-label="Zoom out">−</button><button id="zoomResetBtn" type="button" aria-label="Reset view">100%</button><button id="zoomInBtn" type="button" aria-label="Zoom in">+</button></div>
+        </div>
+        <div class="stage-footer"><span>ORBIT / PAN · SCROLL TO ZOOM · RUN TO ADVANCE TIME</span><span class="mono">EDUCATIONAL SYSTEM MODEL / NOT A SITE SURVEY</span></div>
+      </main>
+      <aside class="control-rail" id="controlsDrawer" role="dialog" aria-modal="true" aria-label="Simulation controls" aria-hidden="true" inert>
+        <div class="brand-lockup">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 48 48" role="img"><path d="M24 6v7M24 35v7M6 24h7M35 24h7M11.3 11.3l4.9 4.9M31.8 31.8l4.9 4.9M36.7 11.3l-4.9 4.9M16.2 31.8l-4.9 4.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="24" cy="24" r="8.5" fill="currentColor"/><path d="M9 40h30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </div>
+          <div>
+            <div class="eyebrow">EDUCATIONAL MODEL</div>
+            <div class="wordmark">Solar<span>Sim</span></div>
+          </div>
+          <button class="drawer-close" id="closeControlsBtn" type="button" aria-label="Close controls">×</button>
+        </div>
+        <div class="rail-status"><span class="status-dot"></span><span id="modelStatus">MODEL READY</span><span class="mono muted">v1.0</span></div>
+
+        <div class="control-actions">
+          <button class="primary-action" id="simulateBtn" type="button"><span class="action-icon">▶</span><span id="simulateLabel">Run simulation</span><span class="key-hint">⌘↵</span></button>
+          <div class="action-row"><button class="ghost-action" id="restartBtn" type="button">Restart simulation</button><button class="ghost-action" id="resetBtn" type="button">Reset defaults</button></div>
+        </div>
+
+        <section class="site-import-block" aria-labelledby="site-import-heading">
+          <div class="section-kicker"><span>00</span><span id="site-import-heading">SITE IMPORT</span><span class="rule"></span></div>
+          <p class="site-import-copy">SolarSim keeps your photos on your computer. The local connector sends them to your own WebODM installation, builds a mapped surface, and returns estimated dimensions for review. This step only updates the digital model; no hardware is connected.</p>
+          <div class="local-connection-card" id="localConnectionCard" data-state="checking" aria-live="polite">
+            <div class="connection-heading"><span class="connection-led" aria-hidden="true"></span><div><strong id="localConnectionTitle">Checking your local tools…</strong><span id="localConnectionDetail">SolarSim is looking for the local Sol connector at 127.0.0.1:5000.</span></div><div class="connection-actions"><button class="connection-help" id="connectionCheckBtn" type="button">Check again</button><button class="connection-help" id="connectionHelpBtn" type="button">Help</button></div></div>
+            <div class="connection-checks"><span id="solCheck">Sol connector · checking</span><span id="webodmCheck">WebODM · checking</span></div>
+          </div>
+          <div class="import-steps" aria-label="Site scan steps"><span class="active"><b>1</b>Connect locally</span><span><b>2</b>Select five photos</span><span><b>3</b>Review the mapped model</span></div>
+          <input id="webodmPhotoInput" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" multiple />
+          <button class="site-import-button" id="webodmImportBtn" type="button">Import photos for WebODM scan</button>
+          <div class="photo-list" id="webodmPhotoList" aria-label="Selected photos"></div>
+          <button class="ghost-action" id="webodmClearPhotosBtn" type="button">Clear all photos</button>
+          <p class="site-import-status" id="webodmImportStatus" role="status">WebODM is not connected yet.</p>
+          <details class="photo-guide">
+            <summary>Photo tips for a good scan</summary>
+            <ul>
+              <li>Use 70 to 80% overlap between neighbouring photos.</li>
+              <li>Make two passes from different angles (nadir plus oblique).</li>
+              <li>Shoot in good, even light and avoid glare or deep shadows.</li>
+              <li>Include a reference object of known size for scale.</li>
+            </ul>
+          </details>
+        </section>
+
+        <section class="control-block" aria-labelledby="tech-heading">
+          <div class="section-kicker"><span>01</span><span id="tech-heading">TECHNOLOGY</span><span class="rule"></span></div>
+          <div class="option-list" id="technologyOptions"></div>
+          <p class="micro-note" id="technologyNote"></p>
+        </section>
+
+        <section class="control-block" aria-labelledby="design-heading">
+          <div class="section-kicker"><span>02</span><span id="design-heading">DEPLOYMENT DESIGN</span><span class="rule"></span></div>
+          <label class="field-label" for="deployment">Design type <span class="tip" title="The installation design changes thermal behavior, cost, land-use trade-offs, and in CSP mode the way sunlight is converted.">?</span></label>
+          <select id="deployment" class="select-control"></select>
+          <div id="deploymentOptions" class="conditional-options"></div>
+          <div class="field-grid two-up field-grid-field"><div><label class="field-label" for="surface">Surface type</label><select id="surface" class="select-control"><option value="flat">Flat land</option><option value="hilly">Hilly land</option><option value="water">Water surface</option></select></div><div><label class="field-label" for="panelCoverage">Panel coverage <span class="unit">%</span></label><div class="range-line"><input id="panelCoverage" type="range" min="5" max="100" step="1" value="40" /><output id="panelCoverageValue">40%</output></div></div></div>
+          <div class="field-wrap"><label class="field-label" for="fieldArea">Available field area <span class="unit">m²</span></label><input id="fieldArea" class="number-control" type="number" min="100" max="10000000" step="100" value="2500" /></div>
+        </section>
+
+        <section class="control-block" aria-labelledby="environment-heading">
+          <div class="section-kicker"><span>03</span><span id="environment-heading">ENVIRONMENT</span><span class="rule"></span></div>
+          <div class="field-grid two-up">
+            <div>
+              <label class="field-label" for="location">Location <span class="tip" title="Preset solar-resource assumptions approximate latitude, daylight, and typical peak-sun-hours for teaching purposes.">?</span></label>
+              <select id="location" class="select-control"></select>
+            </div>
+            <div>
+              <label class="field-label" for="season">Season / date</label>
+              <select id="season" class="select-control">
+                <option value="specific">Specific date</option><option value="spring">Spring equinox</option><option value="summer">Summer solstice</option><option value="autumn">Autumn equinox</option><option value="winter">Winter solstice</option>
+              </select>
+            </div>
+          </div>
+          <div id="customLocation" class="field-grid two-up hidden">
+            <div><label class="field-label" for="latitude">Latitude <span class="unit">°</span></label><input id="latitude" class="number-control" type="number" min="-60" max="60" step="0.1" value="22.3" /></div>
+            <div><label class="field-label" for="longitude">Longitude <span class="unit">°</span></label><input id="longitude" class="number-control" type="number" min="-180" max="180" step="0.1" value="114.2" /></div>
+          </div>
+          <div id="specificDateWrap" class="field-wrap"><label class="field-label" for="date">Simulation date</label><input id="date" class="date-control" type="date" value="2026-06-21" /></div>
+          <div class="weather-source-card" id="weatherSourceCard" data-state="idle"><div><strong>TRUSTED WEATHER INPUT</strong><span id="weatherStatus">Fetch a bounded weather window for this location and date.</span></div><button class="connection-help" id="weatherFetchBtn" type="button">Fetch weather</button></div>
+          <div>
+            <label class="field-label" for="weather">Weather condition <span class="tip" title="Cloud and precipitation factors reduce the usable irradiance reaching the system. CSP is especially sensitive to clouds because it needs direct normal irradiance.">?</span></label>
+            <select id="weather" class="select-control"></select>
+          </div>
+          <div class="field-grid two-up">
+            <div><label class="field-label" for="temperature">Ambient temperature <span class="unit">°C</span></label><div class="range-line"><input id="temperature" type="range" min="-10" max="50" step="1" value="28" /><output id="temperatureValue">28°C</output></div></div>
+            <div><label class="field-label" for="wind">Wind speed <span class="unit">m/s</span></label><div class="range-line"><input id="wind" type="range" min="0" max="20" step="0.5" value="4" /><output id="windValue">4.0</output></div></div>
+          </div>
+          <div class="field-grid two-up">
+            <div><label class="field-label" for="humidity">Relative humidity <span class="unit">%</span></label><div class="range-line"><input id="humidity" type="range" min="0" max="100" step="1" value="65" /><output id="humidityValue">65%</output></div></div>
+            <div><label class="field-label" for="soiling">Dust / soiling</label><select id="soiling" class="select-control"></select></div>
+          </div>
+          <div><label class="field-label" for="altitude">Altitude <span class="unit">m</span></label><div class="range-line"><input id="altitude" type="range" min="0" max="3000" step="50" value="30" /><output id="altitudeValue">30 m</output></div></div>
+        </section>
+
+        <section class="control-block" aria-labelledby="orientation-heading">
+          <div class="section-kicker"><span>04</span><span id="orientation-heading">ORIENTATION</span><span class="rule"></span></div>
+          <div class="field-grid two-up">
+            <div><label class="field-label" for="tilt">Panel tilt <span class="unit">°</span> <span class="tip" title="Tilt is the angle up from horizontal. The model rewards a tilt near latitude and penalizes large mismatch.">?</span></label><div class="range-line"><input id="tilt" type="range" min="0" max="90" step="1" value="23" /><output id="tiltValue">23°</output></div></div>
+            <div><label class="field-label" for="azimuth">Azimuth / orientation</label><select id="azimuth" class="select-control"><option value="south">South</option><option value="east">East</option><option value="west">West</option><option value="north">North</option><option value="custom">Custom angle</option></select></div>
+          </div>
+          <div class="field-wrap"><label class="field-label" for="trackingMode">Sun-following mode <span class="tip" title="Tracking can increase energy yield, but adds manufacturing, maintenance, and motor energy costs.">?</span></label><select id="trackingMode" class="select-control"><option value="fixed">Fixed tilt</option><option value="single">Single-axis tracking</option><option value="dual">Dual-axis tracking</option></select><p class="micro-note" id="trackingNote"></p></div>
+          <div id="customAzimuth" class="field-wrap hidden"><label class="field-label" for="azimuthAngle">Custom azimuth <span class="unit">° from north</span></label><input id="azimuthAngle" class="number-control" type="number" min="0" max="360" step="1" value="180" /></div>
+        </section>
+
+        <section class="control-block" aria-labelledby="system-heading">
+          <div class="section-kicker"><span>05</span><span id="system-heading">SYSTEM & ECONOMICS</span><span class="rule"></span></div>
+          <div class="field-grid two-up">
+            <div><label class="field-label" for="panelCount"><span id="panelCountLabel">Panel count</span> <span class="unit">units</span></label><input id="panelCount" class="number-control" type="number" min="1" max="100000" step="1" value="250" /></div>
+            <div><label class="field-label" for="systemSize">Calculated system size <span class="unit">kW</span></label><input id="systemSize" class="number-control" type="number" min="1" max="10000" step="1" value="100" readonly /></div>
+            <div><label class="field-label" for="duration">Simulation duration</label><select id="duration" class="select-control"></select></div>
+          </div>
+          <label class="field-label" for="speed">Time acceleration <span class="tip" title="The simulation display advances through the selected horizon at this multiplier. The physics model is recalculated whenever inputs change.">?</span></label>
+          <select id="speed" class="select-control"></select>
+          <div><label class="field-label" for="systemLoss">System / inverter loss <span class="unit">%</span></label><div class="range-line"><input id="systemLoss" type="range" min="5" max="25" step="1" value="14" /><output id="systemLossValue">14%</output></div></div>
+          <div class="field-grid two-up">
+            <div><label class="field-label" for="tariff">Energy value <span class="unit">$/kWh</span> <span class="tip" title="A simple editable value used only for the educational payback estimate.">?</span></label><input id="tariff" class="number-control" type="number" min="0.01" max="2" step="0.01" value="0.12" /></div>
+            <div><label class="field-label" for="carbon">Grid carbon <span class="unit">kg/kWh</span></label><input id="carbon" class="number-control" type="number" min="0" max="2" step="0.05" value="0.60" /></div>
+          </div>
+          <div><label class="field-label" for="household">Household demand <span class="unit">kWh/year</span></label><input id="household" class="number-control" type="number" min="1000" max="20000" step="100" value="4000" /></div>
+        </section>
+
+        <section class="control-block comparison-control" aria-labelledby="comparison-heading">
+          <div class="section-kicker"><span>06</span><span id="comparison-heading">COMPARE</span><span class="rule"></span></div>
+          <div class="compare-caption"><span>Select up to four technologies</span><span class="mono" id="compareCount">4 / 4</span></div>
+          <div class="check-list" id="comparisonOptions"></div>
+        </section>
+
+        <section class="control-block presets-block" aria-labelledby="presets-heading">
+          <div class="section-kicker"><span>07</span><span id="presets-heading">SCENARIOS</span><span class="rule"></span></div>
+          <div class="preset-list"><button type="button" class="preset-button" data-preset="hk">Hong Kong rooftop <span>25 YR</span></button><button type="button" class="preset-button" data-preset="dubai">Dubai desert CSP <span>8 HRS</span></button><button type="button" class="preset-button" data-preset="floating">Floating solar / Singapore <span>25 YR</span></button><button type="button" class="preset-button" data-preset="agri">Agrivoltaics / rural China <span>25 YR</span></button></div>
+        </section>
+
+        <div class="rail-foot"><span>MODEL SCOPE</span><span>Transparent estimates · no bankability claims</span></div>
+      </aside>
+
+      <main class="main-canvas" id="dashboardDrawer" role="dialog" aria-modal="true" aria-label="Technical dashboard" aria-hidden="true" inert>
+        <header class="topbar">
+          <div class="breadcrumbs"><span class="live-pip"></span><span>ENERGY SYSTEMS</span><span>/</span><span class="accent-text">SOLAR PERFORMANCE LAB</span></div>
+          <div class="topbar-actions"><button class="text-action" id="exportBtn" type="button">Export CSV <span>↗</span></button><button class="icon-button" id="helpBtn" type="button" title="Jump to assumptions">?</button><button class="icon-button drawer-close dashboard-close" id="closeDashboardBtn" type="button" aria-label="Close technical dashboard">×</button></div>
+        </header>
+
+        <section class="hero-heading">
+          <div>
+            <div class="eyebrow accent-text">PHYSICS-INFORMED SIMULATOR <span class="mono">/ 06 VARIABLES</span></div>
+            <h1>Model the <em>trade-off.</em></h1>
+            <p>Change the weather. Watch efficiency, degradation, energy economics, and land-use choices respond in real time.</p>
+          </div>
+          <div class="hero-orbit" aria-hidden="true"><div class="orbit-ring ring-one"></div><div class="orbit-ring ring-two"></div><div class="orbit-core"></div><span class="orbit-label label-top">DNI</span><span class="orbit-label label-right">kWh</span><span class="orbit-label label-bottom">CO₂</span></div>
+        </section>
+
+        <section class="telemetry-strip" aria-label="Live telemetry">
+          <div class="telemetry-cell"><span class="telemetry-label">SIMULATION STATUS</span><strong id="telemetryStatus">READY TO RUN</strong></div>
+          <div class="telemetry-cell"><span class="telemetry-label">LIVE OUTPUT</span><strong id="livePower">—</strong><span class="telemetry-unit" id="livePowerUnit">kW</span></div>
+          <div class="telemetry-cell"><span class="telemetry-label">IRRADIANCE</span><strong id="liveIrradiance">—</strong><span class="telemetry-unit">W/m²</span></div>
+          <div class="telemetry-cell"><span class="telemetry-label">PANEL TEMP</span><strong id="livePanelTemp">—</strong><span class="telemetry-unit">°C</span></div>
+          <div class="telemetry-cell telemetry-progress"><div class="telemetry-progress-head"><span class="telemetry-label">HORIZON PROGRESS</span><span class="mono" id="progressLabel">0%</span></div><div class="progress-track"><span id="progressBar"></span></div></div>
+        </section>
+
+        <section class="dashboard-section results-section" aria-labelledby="results-heading">
+          <div class="section-title-row"><div><div class="section-kicker"><span>RESULTS</span><span class="rule"></span></div><h2 id="results-heading">Key results</h2></div><div class="model-tag" id="modelTag">COMMERCIAL TANDEM · STANDARD PV</div></div>
+          <div class="metric-grid" id="metrics"></div>
+        </section>
+
+        <section class="dashboard-section chart-section" aria-labelledby="power-heading">
+          <div class="section-title-row"><div><div class="section-kicker"><span>01 / TELEMETRY</span><span class="rule"></span></div><h2 id="power-heading">Power output over a representative day</h2></div><div class="chart-legend"><span><i class="legend-dot amber"></i>Selected system</span><span><i class="legend-dot cyan"></i>Sun window</span></div><button class="widget-expand-btn" type="button" data-widget-chart="power" data-widget-title="Power output over a representative day" aria-label="Expand power chart">⤢</button></div>
+          <div class="chart-card chart-card-large"><div class="chart-meta"><span id="powerChartMeta">Representative hour · illustrative</span><span class="mono accent-text" id="powerPeak">—</span></div><div class="chart-wrap" id="powerChart"></div></div>
+        </section>
+
+        <section class="dashboard-grid secondary-charts">
+          <article class="dashboard-card"><div class="card-heading"><div><div class="section-kicker"><span>02 / ENERGY</span><span class="rule"></span></div><h3>Cumulative energy</h3></div><span class="card-badge" id="energyBadge">LIFETIME</span><button class="widget-expand-btn" type="button" data-widget-chart="energy" data-widget-title="Cumulative energy" aria-label="Expand energy chart">⤢</button></div><div class="chart-wrap compact" id="energyChart"></div><div class="card-foot"><span>Energy is shown in normalized horizon buckets.</span><strong id="energyFoot">—</strong></div></article>
+          <article class="dashboard-card"><div class="card-heading"><div><div class="section-kicker"><span>03 / EFFICIENCY</span><span class="rule"></span></div><h3>Efficiency over time</h3></div><span class="card-badge">TEMP + AGE</span><button class="widget-expand-btn" type="button" data-widget-chart="efficiency" data-widget-title="Efficiency over time" aria-label="Expand efficiency chart">⤢</button></div><div class="chart-wrap compact" id="efficiencyChart"></div><div class="card-foot"><span>Temperature-corrected module estimate.</span><strong id="efficiencyFoot">—</strong></div></article>
+          <article class="dashboard-card"><div class="card-heading"><div><div class="section-kicker"><span>04 / DEGRADATION</span><span class="rule"></span></div><h3>Degradation curve</h3></div><span class="card-badge">ANNUAL</span><button class="widget-expand-btn" type="button" data-widget-chart="degradation" data-widget-title="Degradation curve" aria-label="Expand degradation chart">⤢</button></div><div class="chart-wrap compact" id="degradationChart"></div><div class="card-foot"><span>Compounds annually from the initial state.</span><strong id="degradationFoot">—</strong></div></article>
+        </section>
+
+        <section class="dashboard-grid lower-grid">
+          <article class="dashboard-card comparison-card"><div class="card-heading"><div><div class="section-kicker"><span>05 / BENCHMARK</span><span class="rule"></span></div><h3>Technology comparison</h3></div><span class="card-badge" id="comparisonBadge">4 SYSTEMS</span><button class="widget-expand-btn" type="button" data-widget-chart="comparison" data-widget-title="Technology comparison" aria-label="Expand comparison chart">⤢</button></div><div class="comparison-table" id="comparisonTable"></div><div class="chart-wrap comparison-chart" id="comparisonChart"></div></article>
+          <article class="dashboard-card cost-card"><div class="card-heading"><div><div class="section-kicker"><span>06 / ECONOMICS</span><span class="rule"></span></div><h3>Cost breakdown</h3></div><span class="card-badge">USD ESTIMATE</span><button class="widget-expand-btn" type="button" data-widget-chart="cost" data-widget-title="Cost breakdown" aria-label="Expand cost chart">⤢</button></div><div class="cost-layout"><div class="donut-wrap"><div class="donut" id="costDonut"><div><strong id="costDonutValue">—</strong><span>total cost</span></div></div><div class="donut-caption"><span><i class="legend-dot amber"></i>Module + BOS</span><span><i class="legend-dot cyan"></i>Lifetime O&M</span></div></div><div class="cost-list" id="costList"></div></div><div class="lcoe-callout"><span>LCOE <span class="tip" title="Levelized cost of energy divides estimated lifetime system cost by estimated lifetime energy generation.">?</span></span><strong id="lcoeValue">—</strong><span>$/kWh · rounded estimate</span></div></article>
+        </section>
+
+        <section class="dashboard-section impact-section"><div class="section-title-row"><div><div class="section-kicker"><span>07 / IMPACT</span><span class="rule"></span></div><h2>Carbon avoided & system context</h2></div><span class="section-note">Educational estimate · editable carbon factor</span></div><div class="impact-grid"><div class="impact-card impact-primary"><span class="impact-icon">↘</span><div><span class="impact-label">CO₂ AVOIDED</span><strong id="co2Value">—</strong><span class="impact-unit">tonnes over horizon</span></div></div><div class="impact-card"><span class="impact-label">HOUSEHOLDS POWERED</span><strong id="householdValue">—</strong><span class="impact-unit">equivalent annual homes</span></div><div class="impact-card"><span class="impact-label">LAND-USE EFFICIENCY</span><strong id="landValue">—</strong><span class="impact-unit" id="landUnit">relative index</span></div><div class="impact-card"><span class="impact-label">DESIGN NOTE</span><p id="designNote">—</p></div></div></section>
+
+        <section class="info-grid" id="assumptions">
+          <article class="info-card how-card"><div class="section-kicker"><span>METHOD</span><span class="rule"></span></div><h2>How it works</h2><p>The model starts with a representative sun curve based on latitude, season, weather, and orientation. It estimates panel temperature from irradiance, ambient temperature, wind, and mounting design, then applies temperature correction, soiling, system losses, and annual degradation.</p><div class="method-steps"><div><span>01</span><strong>Solar resource</strong><small>Sun position → usable irradiance</small></div><div><span>02</span><strong>Conversion</strong><small>Efficiency → instantaneous power</small></div><div><span>03</span><strong>Lifetime</strong><small>Degradation → energy economics</small></div></div><div class="formula-strip"><span>POWER ≈ SIZE × IRRADIANCE × EFFICIENCY × (1 − LOSSES)</span></div></article>
+          <article class="info-card limits-card"><div class="section-kicker"><span>MODEL NOTES</span><span class="rule"></span></div><h2>Assumptions & limitations</h2><div class="limit-list"><div><span class="limit-marker amber"></span><p><strong>Educational estimate.</strong> This is not a substitute for professional solar design software, site surveys, bankable yield studies, or financial advice.</p></div><div><span class="limit-marker cyan"></span><p><strong>Technology uncertainty.</strong> Perovskite lifetime, degradation, and cost are technology-dependent and uncertain. LONGi 36.1 Tandem is a record-level laboratory cell reference, not a commercial module claim.</p></div><div><span class="limit-marker violet"></span><p><strong>Simplified CSP.</strong> CSP uses direct normal irradiance and simplified storage dispatch here; it is not a detailed optical, thermal, or dispatch model.</p></div></div><details><summary>Show formula registry</summary><div class="formula-registry" id="formulaRegistry"></div></details></article>
+        </section>
+
+        <footer class="main-footer"><span>SolarSim Lab · built for transparent engineering exploration</span><span class="mono">NO BANKABILITY CLAIMS · ALL VALUES ROUNDED</span></footer>
+      </main>
+    </div>
+    <button class="drawer-backdrop" id="drawerBackdrop" type="button" tabindex="-1" aria-label="Close open panel" inert></button>
+    <div class="receipt-modal" id="receiptModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="receiptTitle" inert>
+      <div class="receipt-paper">
+        <div class="receipt-header"><div><span class="eyebrow">SOLARSIM LAB</span><h2 id="receiptTitle">Manufacturing ticket</h2></div><button class="receipt-close" id="receiptCloseBtn" type="button" aria-label="Close receipt">×</button></div>
+        <div class="receipt-machine"><span class="machine-light"></span><span>THERMAL PRINTER / EDUCATIONAL ESTIMATE</span><span class="machine-light"></span></div>
+        <div class="receipt-meta" id="receiptMeta"></div>
+        <div class="receipt-lines" id="receiptLines"></div>
+        <div class="receipt-total"><span>TOTAL LIFECYCLE COST</span><strong id="receiptTotal">—</strong></div>
+        <div class="receipt-foot"><span id="receiptLcoe">—</span><span>ROUNDED / NO BANKABILITY CLAIMS</span></div>
+      </div>
+    </div>
+    <div class="guide-modal" id="guideModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="guideTitle" inert>
+      <div class="guide-sheet">
+        <div class="guide-header"><div><span class="eyebrow accent-text">SOLARSIM / LOCAL MODE</span><h2 id="guideTitle">Bring your own mapped site</h2><p>The built-in simulation is ready to explore—no Docker or WebODM needed. Map your own site when you’re ready; photos are processed on your computer, not a public server.</p></div><button class="drawer-close" id="guideCloseBtn" type="button" aria-label="Close help guide">×</button></div>
+        <div class="guide-layout">
+          <nav class="guide-nav" aria-label="Guide sections"><button class="guide-tab active" type="button" data-guide-tab="start">Start here</button><button class="guide-tab" type="button" data-guide-tab="scan">Run a scan</button><button class="guide-tab" type="button" data-guide-tab="privacy">Privacy & help</button></nav>
+          <div class="guide-content">
+            <section class="guide-panel active" data-guide-panel="start"><span class="guide-number">01 / SET UP</span><h3>Prepare the three local pieces</h3><p>WebODM does the photogrammetry. Sol is the small local bridge that keeps your token private and translates the result for SolarSim.</p><ol class="guide-list"><li><strong>Install Docker Desktop</strong><span>Keep it running before opening WebODM.</span></li><li><strong>Start WebODM</strong><span>It should be available at <code>http://127.0.0.1:8000</code>.</span></li><li><strong>Start Sol</strong><span>Run the connector from the repository’s <code>integrations/sol</code> folder on <code>http://127.0.0.1:5000</code>.</span></li></ol><div class="guide-callout"><strong>First time here?</strong><span>Use the setup instructions in the repository README to create Sol’s local <code>.env</code>. Your WebODM token belongs there—not in GitHub or this page.</span></div></section>
+            <section class="guide-panel" data-guide-panel="scan"><span class="guide-number">02 / SCAN</span><h3>Make the model trustworthy</h3><p>Use clear, overlapping views of the same place. More useful coverage is better than simply adding random photos.</p><ol class="guide-list"><li><strong>Choose at least five photos</strong><span>JPG, PNG, or WEBP. Include overlapping angles and stable lighting.</span></li><li><strong>Start the scan</strong><span>Sol queues a WebODM task and SolarSim checks its progress locally.</span></li><li><strong>Review before applying</strong><span>When ready, the mapped terrain replaces the default stage and the estimate updates the controls.</span></li></ol><div class="guide-callout"><strong>Processing can take time.</strong><span>Keep Docker, WebODM, and Sol running while the scan is active. Do not close the tab until the result is ready.</span></div></section>
+            <section class="guide-panel" data-guide-panel="privacy"><span class="guide-number">03 / CONTROL</span><h3>Your files stay with you</h3><p>The browser talks to Sol on your own machine. Sol talks to WebODM on your own machine. The WebODM token is never sent to GitHub Pages.</p><div class="help-grid"><div><strong>Sol is offline</strong><span>Start the Flask/Gunicorn service from <code>integrations/sol</code>, then refresh this guide.</span></div><div><strong>WebODM is offline</strong><span>Open Docker Desktop and confirm WebODM loads at port 8000.</span></div><div><strong>Scan failed</strong><span>Check the WebODM task, available disk space, and that the selected photos overlap.</span></div><div><strong>Need to start over?</strong><span>Reset the simulation to return to the educational default model. A mapped result remains reviewable until replaced.</span></div></div></section>
+          </div>
+        </div>
+        <div class="guide-footer"><span class="mono">LOCAL PROCESSING / DIGITAL MODEL ONLY</span><div class="guide-footer-actions"><button class="ghost-action" id="guideDemoBtn" type="button">Explore demo</button><button class="primary-action guide-start-button" id="guideStartBtn" type="button">Connect my site</button></div></div>
+      </div>
+    </div>
+    <div class="widget-modal" id="widgetModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="widgetTitle" inert>
+      <div class="widget-paper">
+        <div class="widget-header"><h2 id="widgetTitle">Detail</h2><button class="receipt-close widget-close" id="widgetCloseBtn" type="button" aria-label="Close detail">×</button></div>
+        <div class="widget-body" id="widgetBody"></div>
+      </div>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
