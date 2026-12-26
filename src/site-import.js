@@ -21,9 +21,50 @@ export async function fetchTrustedWeather(payload) {
   return result.weather;
 }
 
-export function initWebODMImport({ input, button, status, connectionCard, connectionTitle, connectionDetail, solCheck, webodmCheck, checkButton, onSiteModel, onToast }) {
+export function initWebODMImport({ input, button, status, photoList, clearPhotosButton, connectionCard, connectionTitle, connectionDetail, solCheck, webodmCheck, checkButton, onSiteModel, onToast }) {
   let files = [];
+  let thumbnails = [];
   let polling = false;
+
+  const revokeThumbnails = () => {
+    thumbnails.forEach((url) => { if (url) URL.revokeObjectURL(url); });
+    thumbnails = [];
+  };
+
+  const renderPhotoList = () => {
+    if (!photoList) return;
+    photoList.innerHTML = '';
+    files.forEach((file, index) => {
+      const item = document.createElement('div');
+      item.className = 'photo-item';
+      const img = document.createElement('img');
+      img.className = 'photo-thumb';
+      img.loading = 'lazy';
+      img.alt = file.name;
+      const url = URL.createObjectURL(file);
+      thumbnails.push(url);
+      img.src = url;
+      img.onerror = () => { img.remove(); };
+      const name = document.createElement('span');
+      name.className = 'photo-name';
+      name.textContent = file.name;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'photo-remove';
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', `Remove ${file.name}`);
+      remove.addEventListener('click', () => {
+        files.splice(index, 1);
+        revokeThumbnails();
+        renderPhotoList();
+        updateButton();
+        setStatus(files.length ? `${files.length} photos ready. WebODM will build a 3D surface before estimation.` : 'Select at least 5 overlapping photos.', files.length >= MIN_PHOTOS ? 'ready' : 'warning');
+      });
+      item.append(img, name, remove);
+      photoList.append(item);
+    });
+    if (clearPhotosButton) clearPhotosButton.style.display = files.length ? '' : 'none';
+  };
 
   const setStatus = (message, kind = '') => {
     status.textContent = message;
@@ -61,9 +102,20 @@ export function initWebODMImport({ input, button, status, connectionCard, connec
   };
 
   input.addEventListener('change', (event) => {
+    revokeThumbnails();
     files = [...event.target.files];
+    renderPhotoList();
     if (files.length < MIN_PHOTOS) setStatus(`Select at least ${MIN_PHOTOS} overlapping photos. WebODM needs multiple views to estimate dimensions.`, 'warning');
     else setStatus(`${files.length} photos ready. WebODM will build a 3D surface before estimation.`, 'ready');
+    updateButton();
+  });
+
+  clearPhotosButton?.addEventListener('click', () => {
+    revokeThumbnails();
+    files = [];
+    input.value = '';
+    renderPhotoList();
+    setStatus('Photos cleared. Select at least 5 overlapping photos.', 'warning');
     updateButton();
   });
 
@@ -77,13 +129,14 @@ export function initWebODMImport({ input, button, status, connectionCard, connec
     }
     polling = true;
     updateButton();
-    try {
+    const runScan = async (profile) => {
       const form = new FormData();
       files.forEach((file) => form.append('images', file, file.name));
+      form.append('profile', profile);
       const queued = await readJson(await fetch(`${apiBase}/api/webodm/scan`, { method: 'POST', body: form, credentials: 'same-origin' }));
       const taskId = queued.taskId;
       if (!taskId) throw new Error('WebODM did not return a task ID.');
-      setStatus(`WebODM task ${taskId} queued. Waiting for photogrammetry…`, 'working');
+      setStatus(`WebODM task ${taskId} queued (${profile} settings). Waiting for photogrammetry…`, 'working');
       onToast?.('WebODM scan started. This may take several minutes.');
 
       for (let attempt = 0; attempt < 600; attempt += 1) {
@@ -137,14 +190,21 @@ export function initWebODMImport({ input, button, status, connectionCard, connec
           const stateKind = (noUsableScan || (!scaleKnown && !modelAvailable)) ? 'warning' : (scaleKnown ? 'ready' : 'warning');
           setStatus(`${parts.join(' ')} Review before applying.`, stateKind);
           onToast?.(noUsableScan ? 'WebODM scan finished, but no usable area was found.' : 'WebODM result ready for review.');
-          polling = false;
-          updateButton();
           return;
         }
         if (result.status === 'failed' || result.status === 'cancelled') throw new Error(`WebODM task ${result.status}.`);
         setStatus(`WebODM is processing task ${taskId}… (${attempt + 1} checks)`, 'working');
       }
       throw new Error('WebODM is still processing after 30 minutes. Check the WebODM task directly.');
+    };
+    try {
+      try {
+        await runScan('high');
+      } catch (firstError) {
+        onToast?.('High-quality scan failed; retrying with lighter settings.');
+        setStatus('High-quality scan failed. Retrying with lighter settings…', 'working');
+        await runScan('fallback');
+      }
     } catch (error) {
       setStatus(error.message || 'WebODM scan failed.', 'error');
       onToast?.(error.message || 'WebODM scan failed.');
