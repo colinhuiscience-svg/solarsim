@@ -50,9 +50,20 @@
             <div class="connection-checks"><span id="solCheck">Sol connector · checking</span><span id="webodmCheck">WebODM · checking</span></div>
           </div>
           <div class="import-steps" aria-label="Site scan steps"><span class="active"><b>1</b>Connect locally</span><span><b>2</b>Select five photos</span><span><b>3</b>Review the mapped model</span></div>
-          <input id="webodmPhotoInput" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" multiple />
+          <input id="webodmPhotoInput" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" multiple />
           <button class="site-import-button" id="webodmImportBtn" type="button">Import photos for WebODM scan</button>
+          <div class="photo-list" id="webodmPhotoList" aria-label="Selected photos"></div>
+          <button class="ghost-action" id="webodmClearPhotosBtn" type="button">Clear all photos</button>
           <p class="site-import-status" id="webodmImportStatus" role="status">WebODM is not connected yet.</p>
+          <details class="photo-guide">
+            <summary>Photo tips for a good scan</summary>
+            <ul>
+              <li>Use 70 to 80% overlap between neighbouring photos.</li>
+              <li>Make two passes from different angles (nadir plus oblique).</li>
+              <li>Shoot in good, even light and avoid glare or deep shadows.</li>
+              <li>Include a reference object of known size for scale.</li>
+            </ul>
+          </details>
         </section>
 
         <section class="control-block" aria-labelledby="tech-heading">
@@ -175,19 +186,19 @@
         </section>
 
         <section class="dashboard-section chart-section" aria-labelledby="power-heading">
-          <div class="section-title-row"><div><div class="section-kicker"><span>01 / TELEMETRY</span><span class="rule"></span></div><h2 id="power-heading">Power output over a representative day</h2></div><div class="chart-legend"><span><i class="legend-dot amber"></i>Selected system</span><span><i class="legend-dot cyan"></i>Sun window</span></div></div>
+          <div class="section-title-row"><div><div class="section-kicker"><span>01 / TELEMETRY</span><span class="rule"></span></div><h2 id="power-heading">Power output over a representative day</h2></div><div class="chart-legend"><span><i class="legend-dot amber"></i>Selected system</span><span><i class="legend-dot cyan"></i>Sun window</span></div><button class="widget-expand-btn" type="button" data-widget-chart="power" data-widget-title="Power output over a representative day" aria-label="Expand power chart">⤢</button></div>
           <div class="chart-card chart-card-large"><div class="chart-meta"><span id="powerChartMeta">Representative hour · illustrative</span><span class="mono accent-text" id="powerPeak">—</span></div><div class="chart-wrap" id="powerChart"></div></div>
         </section>
 
         <section class="dashboard-grid secondary-charts">
-          <article class="dashboard-card"><div class="card-heading"><div><div class="section-kicker"><span>02 / ENERGY</span><span class="rule"></span></div><h3>Cumulative energy</h3></div><span class="card-badge" id="energyBadge">LIFETIME</span></div><div class="chart-wrap compact" id="energyChart"></div><div class="card-foot"><span>Energy is shown in normalized horizon buckets.</span><strong id="energyFoot">—</strong></div></article>
-          <article class="dashboard-card"><div class="card-heading"><div><div class="section-kicker"><span>03 / EFFICIENCY</span><span class="rule"></span></div><h3>Efficiency over time</h3></div><span class="card-badge">TEMP + AGE</span></div><div class="chart-wrap compact" id="efficiencyChart"></div><div class="card-foot"><span>Temperature-corrected module estimate.</span><strong id="efficiencyFoot">—</strong></div></article>
-          <article class="dashboard-card"><div class="card-heading"><div><div class="section-kicker"><span>04 / DEGRADATION</span><span class="rule"></span></div><h3>Degradation curve</h3></div><span class="card-badge">ANNUAL</span></div><div class="chart-wrap compact" id="degradationChart"></div><div class="card-foot"><span>Compounds annually from the initial state.</span><strong id="degradationFoot">—</strong></div></article>
+          <article class="dashboard-card"><div class="card-heading"><div><div class="section-kicker"><span>02 / ENERGY</span><span class="rule"></span></div><h3>Cumulative energy</h3></div><span class="card-badge" id="energyBadge">LIFETIME</span><button class="widget-expand-btn" type="button" data-widget-chart="energy" data-widget-title="Cumulative energy" aria-label="Expand energy chart">⤢</button></div><div class="chart-wrap compact" id="energyChart"></div><div class="card-foot"><span>Energy is shown in normalized horizon buckets.</span><strong id="energyFoot">—</strong></div></article>
+          <article class="dashboard-card"><div class="card-heading"><div><div class="section-kicker"><span>03 / EFFICIENCY</span><span class="rule"></span></div><h3>Efficiency over time</h3></div><span class="card-badge">TEMP + AGE</span><button class="widget-expand-btn" type="button" data-widget-chart="efficiency" data-widget-title="Efficiency over time" aria-label="Expand efficiency chart">⤢</button></div><div class="chart-wrap compact" id="efficiencyChart"></div><div class="card-foot"><span>Temperature-corrected module estimate.</span><strong id="efficiencyFoot">—</strong></div></article>
+          <article class="dashboard-card"><div class="card-heading"><div><div class="section-kicker"><span>04 / DEGRADATION</span><span class="rule"></span></div><h3>Degradation curve</h3></div><span class="card-badge">ANNUAL</span><button class="widget-expand-btn" type="button" data-widget-chart="degradation" data-widget-title="Degradation curve" aria-label="Expand degradation chart">⤢</button></div><div class="chart-wrap compact" id="degradationChart"></div><div class="card-foot"><span>Compounds annually from the initial state.</span><strong id="degradationFoot">—</strong></div></article>
         </section>
 
         <section class="dashboard-grid lower-grid">
-          <article class="dashboard-card comparison-card"><div class="card-heading"><div><div class="section-kicker"><span>05 / BENCHMARK</span><span class="rule"></span></div><h3>Technology comparison</h3></div><span class="card-badge" id="comparisonBadge">4 SYSTEMS</span></div><div class="comparison-table" id="comparisonTable"></div><div class="chart-wrap comparison-chart" id="comparisonChart"></div></article>
-          <article class="dashboard-card cost-card"><div class="card-heading"><div><div class="section-kicker"><span>06 / ECONOMICS</span><span class="rule"></span></div><h3>Cost breakdown</h3></div><span class="card-badge">USD ESTIMATE</span></div><div class="cost-layout"><div class="donut-wrap"><div class="donut" id="costDonut"><div><strong id="costDonutValue">—</strong><span>total cost</span></div></div><div class="donut-caption"><span><i class="legend-dot amber"></i>Module + BOS</span><span><i class="legend-dot cyan"></i>Lifetime O&M</span></div></div><div class="cost-list" id="costList"></div></div><div class="lcoe-callout"><span>LCOE <span class="tip" title="Levelized cost of energy divides estimated lifetime system cost by estimated lifetime energy generation.">?</span></span><strong id="lcoeValue">—</strong><span>$/kWh · rounded estimate</span></div></article>
+          <article class="dashboard-card comparison-card"><div class="card-heading"><div><div class="section-kicker"><span>05 / BENCHMARK</span><span class="rule"></span></div><h3>Technology comparison</h3></div><span class="card-badge" id="comparisonBadge">4 SYSTEMS</span><button class="widget-expand-btn" type="button" data-widget-chart="comparison" data-widget-title="Technology comparison" aria-label="Expand comparison chart">⤢</button></div><div class="comparison-table" id="comparisonTable"></div><div class="chart-wrap comparison-chart" id="comparisonChart"></div></article>
+          <article class="dashboard-card cost-card"><div class="card-heading"><div><div class="section-kicker"><span>06 / ECONOMICS</span><span class="rule"></span></div><h3>Cost breakdown</h3></div><span class="card-badge">USD ESTIMATE</span><button class="widget-expand-btn" type="button" data-widget-chart="cost" data-widget-title="Cost breakdown" aria-label="Expand cost chart">⤢</button></div><div class="cost-layout"><div class="donut-wrap"><div class="donut" id="costDonut"><div><strong id="costDonutValue">—</strong><span>total cost</span></div></div><div class="donut-caption"><span><i class="legend-dot amber"></i>Module + BOS</span><span><i class="legend-dot cyan"></i>Lifetime O&M</span></div></div><div class="cost-list" id="costList"></div></div><div class="lcoe-callout"><span>LCOE <span class="tip" title="Levelized cost of energy divides estimated lifetime system cost by estimated lifetime energy generation.">?</span></span><strong id="lcoeValue">—</strong><span>$/kWh · rounded estimate</span></div></article>
         </section>
 
         <section class="dashboard-section impact-section"><div class="section-title-row"><div><div class="section-kicker"><span>07 / IMPACT</span><span class="rule"></span></div><h2>Carbon avoided & system context</h2></div><span class="section-note">Educational estimate · editable carbon factor</span></div><div class="impact-grid"><div class="impact-card impact-primary"><span class="impact-icon">↘</span><div><span class="impact-label">CO₂ AVOIDED</span><strong id="co2Value">—</strong><span class="impact-unit">tonnes over horizon</span></div></div><div class="impact-card"><span class="impact-label">HOUSEHOLDS POWERED</span><strong id="householdValue">—</strong><span class="impact-unit">equivalent annual homes</span></div><div class="impact-card"><span class="impact-label">LAND-USE EFFICIENCY</span><strong id="landValue">—</strong><span class="impact-unit" id="landUnit">relative index</span></div><div class="impact-card"><span class="impact-label">DESIGN NOTE</span><p id="designNote">—</p></div></div></section>
@@ -223,6 +234,12 @@
           </div>
         </div>
         <div class="guide-footer"><span class="mono">LOCAL PROCESSING / DIGITAL MODEL ONLY</span><div class="guide-footer-actions"><button class="ghost-action" id="guideDemoBtn" type="button">Explore demo</button><button class="primary-action guide-start-button" id="guideStartBtn" type="button">Connect my site</button></div></div>
+      </div>
+    </div>
+    <div class="widget-modal" id="widgetModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="widgetTitle" inert>
+      <div class="widget-paper">
+        <div class="widget-header"><h2 id="widgetTitle">Detail</h2><button class="receipt-close widget-close" id="widgetCloseBtn" type="button" aria-label="Close detail">×</button></div>
+        <div class="widget-body" id="widgetBody"></div>
       </div>
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
