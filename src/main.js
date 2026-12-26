@@ -444,11 +444,15 @@ function setupWebODMImport() {
   const input = $('#webodmPhotoInput');
   const button = $('#webodmImportBtn');
   const status = $('#webodmImportStatus');
+  const photoList = $('#webodmPhotoList');
+  const clearPhotosButton = $('#webodmClearPhotosBtn');
   if (!input || !button || !status) return;
   initWebODMImport({
     input,
     button,
     status,
+    photoList,
+    clearPhotosButton,
     connectionCard: $('#localConnectionCard'),
     connectionTitle: $('#localConnectionTitle'),
     connectionDetail: $('#localConnectionDetail'),
