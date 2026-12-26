@@ -185,3 +185,84 @@ def test_webodm_failed_status_is_not_usable(monkeypatch):
     assert model["estimate"]["usableAreaM2"] is None
     assert model["estimate"]["scanUsable"] is False
     assert model["webodm"]["status"] == "failed"
+
+
+def test_webodm_sparse_dsm_sets_scan_unusable(monkeypatch):
+    monkeypatch.setenv("WEBODM_URL", "http://127.0.0.1:8000")
+    monkeypatch.setenv("WEBODM_TOKEN", "test-token")
+    monkeypatch.setenv("WEBODM_PROJECT_ID", "3")
+    import webodm
+    import types
+
+    band = np.zeros((4, 4))
+    band[0, 0] = 1.0
+    ds = _fake_dataset({"left": 0, "right": 10, "top": 10, "bottom": 0}, types.SimpleNamespace(is_geographic=False), band)
+    _patch_memory_file(monkeypatch, webodm, ds)
+
+    model = webodm.site_model_from_task(
+        _client(), {"id": 21, "status": 40, "statusLabel": "completed", "confidence": 0.82}
+    )
+    assert model["estimate"]["usableAreaM2"] is None
+    assert model["estimate"]["scanUsable"] is False
+    warning = (model["webodm"].get("warning") or "").lower()
+    assert "sparse" in warning
+    assert model["site"].get("confidence") == 0.82
+
+
+def test_webodm_flat_dsm_sets_scan_unusable(monkeypatch):
+    monkeypatch.setenv("WEBODM_URL", "http://127.0.0.1:8000")
+    monkeypatch.setenv("WEBODM_TOKEN", "test-token")
+    monkeypatch.setenv("WEBODM_PROJECT_ID", "3")
+    import webodm
+    import types
+
+    band = np.full((2, 2), 5.0)
+    ds = _fake_dataset({"left": 0, "right": 10, "top": 10, "bottom": 0}, types.SimpleNamespace(is_geographic=False), band)
+    _patch_memory_file(monkeypatch, webodm, ds)
+
+    model = webodm.site_model_from_task(
+        _client(), {"id": 22, "status": 40, "statusLabel": "completed", "quality": 0.55}
+    )
+    assert model["estimate"]["usableAreaM2"] is None
+    assert model["estimate"]["scanUsable"] is False
+    warning = (model["webodm"].get("warning") or "").lower()
+    assert "flat" in warning
+    assert model["site"].get("confidence") == 0.55
+
+
+def test_webodm_confidence_read_from_quality_when_confidence_absent(monkeypatch):
+    monkeypatch.setenv("WEBODM_URL", "http://127.0.0.1:8000")
+    monkeypatch.setenv("WEBODM_TOKEN", "test-token")
+    monkeypatch.setenv("WEBODM_PROJECT_ID", "3")
+    import webodm
+    import types
+
+    ds = _fake_dataset({"left": 0, "right": 10, "top": 10, "bottom": 0}, types.SimpleNamespace(is_geographic=False), np.array([[1, 2], [3, 4]]))
+    _patch_memory_file(monkeypatch, webodm, ds)
+
+    model = webodm.site_model_from_task(
+        _client(), {"id": 23, "status": 40, "statusLabel": "completed", "quality": 0.42}
+    )
+    assert model["site"]["confidence"] == 0.42
+    assert model["estimate"]["usableAreaM2"] == 65.0
+
+
+def test_webodm_option_profiles_have_expected_values():
+    import webodm
+    high = webodm.get_task_options("high")
+    names = {item["name"]: item["value"] for item in high}
+    assert names["feature-quality"] == "high"
+    assert names["pc-quality"] == "high"
+    assert names["dsm"] is True
+    assert names["orthophoto-resolution"] == 2
+    assert names["dem-resolution"] == 2
+    assert names["min-num-features"] >= 8000
+    assert names["mesh-octree-depth"] >= 9
+    assert names["mesh-size"] >= 100000
+
+    fallback = webodm.get_task_options("fallback")
+    fb_names = {item["name"]: item["value"] for item in fallback}
+    assert fb_names["dsm"] is True
+    assert fb_names["feature-quality"] in ("medium", "high", "low")
+
+    assert webodm.get_task_options("unknown") == high

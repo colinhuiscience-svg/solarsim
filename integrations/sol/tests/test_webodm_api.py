@@ -66,3 +66,85 @@ def test_webodm_model_endpoint_returns_503_on_webodm_error(monkeypatch):
     assert response.status_code == 503
     payload = response.get_json()
     assert payload["status"] == "error"
+
+
+def test_webodm_scan_uses_high_quality_profile_by_default(monkeypatch):
+    import io
+    _env(monkeypatch)
+    sol_app = _load_app()
+    captured = {}
+
+    def fake_create_task(self, uploads, options=None):
+        captured["options"] = options
+        return {"id": 999}
+
+    monkeypatch.setattr(sol_app.WebODMClient, "create_task", fake_create_task)
+    client = sol_app.app.test_client()
+    files = [(io.BytesIO(b"x"), f"p{i}.jpg") for i in range(5)]
+    response = client.post("/api/webodm/scan", data={"images": files}, content_type="multipart/form-data")
+    assert response.status_code == 202
+    options = {item["name"]: item["value"] for item in captured["options"]}
+    assert options["feature-quality"] == "high"
+    assert options["pc-quality"] == "high"
+    assert options["dsm"] is True
+
+
+def test_webodm_scan_fallback_profile_on_request(monkeypatch):
+    import io
+    _env(monkeypatch)
+    sol_app = _load_app()
+    captured = {}
+
+    def fake_create_task(self, uploads, options=None):
+        captured["options"] = options
+        return {"id": 1000}
+
+    monkeypatch.setattr(sol_app.WebODMClient, "create_task", fake_create_task)
+    client = sol_app.app.test_client()
+    files = [(io.BytesIO(b"x"), f"p{i}.jpg") for i in range(5)]
+    response = client.post("/api/webodm/scan", data={"images": files, "profile": "fallback"}, content_type="multipart/form-data")
+    assert response.status_code == 202
+    options = {item["name"]: item["value"] for item in captured["options"]}
+    assert options["feature-quality"] == "medium"
+
+
+def test_webodm_scan_converts_heic_to_jpeg(monkeypatch):
+    import io
+    _env(monkeypatch)
+    sol_app = _load_app()
+    captured = {}
+
+    def fake_create_task(self, uploads, options=None):
+        captured["uploads"] = uploads
+        return {"id": 1001}
+
+    monkeypatch.setattr(sol_app.WebODMClient, "create_task", fake_create_task)
+    client = sol_app.app.test_client()
+
+    from PIL import Image
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+    img = Image.new("RGB", (4, 4), color=(10, 20, 30))
+    buf = io.BytesIO()
+    img.save(buf, format="HEIF")
+    buf.seek(0)
+    data = buf.getvalue()
+
+    files = [(io.BytesIO(data), "photo.heic")] + [(io.BytesIO(b"x"), f"p{i}.jpg") for i in range(4)]
+    response = client.post("/api/webodm/scan", data={"images": files}, content_type="multipart/form-data")
+    assert response.status_code == 202
+    names = [u[0] for u in captured["uploads"]]
+    assert "photo.jpg" in names
+    assert all(u[2] == "image/jpeg" or u[0].endswith(".jpg") for u in captured["uploads"] if u[0] == "photo.jpg")
+
+
+def test_webodm_scan_heic_conversion_failure_returns_clear_warning(monkeypatch):
+    import io
+    _env(monkeypatch)
+    sol_app = _load_app()
+    client = sol_app.app.test_client()
+    files = [(io.BytesIO(b"not-a-heic"), "bad.heic")] + [(io.BytesIO(b"x"), f"p{i}.jpg") for i in range(4)]
+    response = client.post("/api/webodm/scan", data={"images": files}, content_type="multipart/form-data")
+    assert response.status_code == 400
+    payload = response.get_json()
+    assert "Could not convert HEIC" in payload["message"]
