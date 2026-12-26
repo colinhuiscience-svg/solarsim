@@ -249,6 +249,7 @@ function createPVField(settings, result) {
   const layout = pvLayout(settings);
   const siteUrl = settings?.siteModel?.webodm?.modelUrl || null;
   const useSiteModel = Boolean(siteUrl && siteUrl === siteModelUrl);
+  let siteModelWrapper = null;
   if (useSiteModel && siteModelGroup) {
     const model = siteModelGroup.clone(true);
     const box = new THREE.Box3().setFromObject(model);
@@ -260,6 +261,7 @@ function createPVField(settings, result) {
     wrapper.add(model);
     wrapper.scale.setScalar(scale);
     wrapper.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+    siteModelWrapper = wrapper;
     field.add(wrapper);
   } else if (useSiteModel && siteModelError) {
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(layout.width, layout.depth), new THREE.MeshBasicMaterial({ color: 0x333333, transparent: true, opacity: .6 }));
@@ -277,6 +279,7 @@ function createPVField(settings, result) {
     const siteTerrain = createSiteTerrain(settings, layout);
     if (siteTerrain) field.add(siteTerrain);
   }
+  field.userData.siteModelWrapper = siteModelWrapper;
   addAccessPaths(field, layout, surface);
   const kind = settings.technology === 'tandem' || settings.technology === 'longi' ? 'tandem' : settings.technology;
   const { count, visual, cols, rows, spacingX, spacingZ, rowZ } = layout;
@@ -289,7 +292,13 @@ function createPVField(settings, result) {
   const trackers = []; const offsetX = (cols - 1) * spacingX / 2; const offsetZ = ((rowZ[rows - 1] || 0) - rowZ[0]) / 2;
   for (let i = 0; i < count; i += 1) {
     const x = (i % cols) * spacingX - offsetX; const z = rowZ[Math.floor(i / cols)] - offsetZ;
-    const y = settings.deployment === 'agri' ? 1.35 : .45;
+    let surfaceY = 0;
+    if (siteModelWrapper) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, 100, z), new THREE.Vector3(0, -1, 0));
+      const hits = ray.intersectObject(siteModelWrapper, true);
+      if (hits.length) surfaceY = hits[0].point.y;
+    }
+    const y = (settings.deployment === 'agri' ? 1.35 : .45) + surfaceY;
     dummy.position.set(x, y, z); dummy.rotation.x = -tilt; dummy.updateMatrix(); frames.setMatrixAt(i, dummy.matrix);
     dummy.translateY(.06); dummy.updateMatrix(); panels.setMatrixAt(i, dummy.matrix); trackers.push({ x, y, z, tilt });
   }
@@ -496,7 +505,7 @@ function updatePanelTracking(hours) {
     dummy.position.set(item.x, item.y, item.z);
     dummy.rotation.set(trackers.mode === 'dual' ? -elevation : -item.tilt, trackers.mode === 'single' || trackers.mode === 'dual' ? azimuth : 0, 0);
     dummy.updateMatrix(); trackers.frames.setMatrixAt(index, dummy.matrix);
-    dummy.translateY(.06); dummy.updateMatrix(); trackers.panels.setMatrixAt(index, dummy.matrix); trackers.push({ x, y, z, tilt });
+    dummy.translateY(.06); dummy.updateMatrix(); trackers.panels.setMatrixAt(index, dummy.matrix);
   });
   trackers.panels.instanceMatrix.needsUpdate = true; trackers.frames.instanceMatrix.needsUpdate = true;
 }
